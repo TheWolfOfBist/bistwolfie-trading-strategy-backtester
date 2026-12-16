@@ -49,12 +49,12 @@ jobs:
       - name: Publish to the site branch
         run: |
           rm -rf /tmp/site && mkdir -p /tmp/site
-          cp -r web/. /tmp/site/
+          cp -r web /tmp/site/web
           mkdir -p /tmp/site/netlify
           cp -r netlify/functions netlify/lib /tmp/site/netlify/
           cat > /tmp/site/netlify.toml <<'TOML'
           [build]
-            publish = "."
+            publish = "web"
             functions = "netlify/functions"
             command = "echo static site built by GitHub Actions"
 
