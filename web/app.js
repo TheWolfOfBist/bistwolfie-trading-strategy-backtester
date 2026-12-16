@@ -197,6 +197,7 @@ call("markets", {}).then(list => {
     b.type = "button"; b.dataset.symbol = m.symbol; b.setAttribute("role", "radio");
     b.setAttribute("aria-checked", String(m.symbol === market));
     b.innerHTML = `<b>${esc(m.symbol)}</b><span>${esc(m.title)}</span>`;
+    b.setAttribute("aria-label", `${m.symbol}, ${m.title}`);
     b.title = `1 ${m.unit.replace(/s\b.*/, "")} = ${m.pip} · ${m.mb} MB of 1-minute data`;
     b.onclick = () => { if (!busy) pickMarket(m.symbol); };
     $("markets").appendChild(b);
