@@ -244,14 +244,15 @@ async function runBacktest() {
 
 // ---------------------------------------------------------------- rules that almost never trigger
 function tooStrict(r) {
-  termEnd(`only ${r.trades} trades in the whole period: too few to judge`, false);
+  const nt = `${r.trades} trade${r.trades === 1 ? "" : "s"}`;
+  termEnd(`only ${nt} in the whole period: too few to judge`, false);
   const log = $("progress").querySelector(".term-log");
   for (const line of r.funnel.split("\n")) {
     const li = document.createElement("li"); li.className = "done funnel";
-    li.innerHTML = `<time></time><span>${esc(line.trim())}</span>`;
+    li.innerHTML = `<time></time><span>${esc(line)}</span>`;
     log.appendChild(li);
   }
-  const d = addMsg("note", `These rules produced only ${r.trades} trades in 12 years. The terminal on the right shows ` +
+  const d = addMsg("note", `These rules produced only ${nt} in the whole period. The terminal on the right shows ` +
     `where setups were lost, step by step: the biggest drop is the rule to loosen.`);
   const b = document.createElement("button");
   b.type = "button"; b.className = "btn-ask"; b.textContent = "Ask the AI to loosen the strictest rule";
