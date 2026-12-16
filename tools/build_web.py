@@ -57,7 +57,7 @@ def main():
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             m1 = pd.read_parquet(src)
             with open(dst, "wb") as fh:   # stored on a 1/10-pip grid; sub-grid noise (index CFDs) is rounded
-                fh.write(encode(m1, scale=inst.grid, max_err=0.5 / inst.grid))
+                fh.write(encode(m1, scale=inst.grid, max_err=0.5 / inst.grid + 1e-9))
             print(f"data {sym}: {len(m1):,} bars, {os.path.getsize(dst) / 1e6:.1f} MB")
         if os.path.exists(dst):
             markets.append({"symbol": sym, "title": inst.title, "unit": inst.unit, "pip": inst.pip,
