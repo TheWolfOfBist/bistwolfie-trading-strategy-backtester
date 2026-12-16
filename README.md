@@ -1,5 +1,7 @@
 # ICT / SMC / Price Action Strategies Backtester
 
+**Live app:** [trading-strategies-backtester-mert-altunbay.netlify.app](https://trading-strategies-backtester-mert-altunbay.netlify.app)
+
 A research engine that turns discretionary ICT, Smart Money Concepts and price-action setups into explicit rules
 and asks one question: **does the setup beat random entries after costs?**
 
