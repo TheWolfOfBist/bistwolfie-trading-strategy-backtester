@@ -33,19 +33,33 @@ export default async (req: Request) => {
   const env = Netlify.env.get("GEMINI_MODEL")
   const models = env ? [env] : DEFAULT_MODELS
   let lastError = ""
+  const started = Date.now()
   for (const model of models) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body,
-    })
+    const left = 24_000 - (Date.now() - started)          // stay inside the platform's request limit
+    if (left < 3_000) break
+    let r: Response
+    try {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body,
+        signal: AbortSignal.timeout(left),
+      })
+    } catch (e) {
+      lastError = `${model}: ${e instanceof Error ? e.name : "network error"}`
+      continue
+    }
     if (r.ok) {
       const data = await r.json()
       const text = (data.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("")
       return Response.json({ text, model })
     }
-    lastError = `${model}: HTTP ${r.status}`
-    if (r.status === 400 || r.status === 401 || r.status === 403) break   // bad key or request: other models won't help
+    const detail = (await r.text()).slice(0, 400).replace(/\s+/g, " ")
+    lastError = `${model}: HTTP ${r.status} ${detail}`
+    console.error("Gemini error", lastError)
+    if (/API[_ ]KEY|API key/i.test(detail)) {
+      return Response.json({ error: "The AI assistant's API key is not valid. The site owner needs to update it." }, { status: 503 })
+    }
   }
   console.error("Gemini failed", lastError)
   return Response.json({ error: "The AI service is busy or unavailable. Please try again in a minute." }, { status: 503 })
