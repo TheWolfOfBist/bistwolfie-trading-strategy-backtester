@@ -174,3 +174,24 @@ $("input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("composer").requestSubmit(); }
 });
 $("run").onclick = runBacktest;
+
+// Ready-made strategies: test the engine without the AI (also works when the AI quota is exhausted)
+fetch("strategies/index.json").then(r => r.json()).then(list => {
+  for (const s of list) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = s.name;
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const check = await call("check", { spec: s.spec });
+        if (check.ok) {
+          setSpec(check.spec, check.rules);
+          addMsg("note", `Loaded "${s.name}". Check the rules on the right and press Run backtest, or ask me to change something.`);
+          history.push({ role: "user", content: "I loaded this ready-made strategy:\n```strategy\n" + JSON.stringify(check.spec) + "\n```" });
+          history.push({ role: "assistant", content: "Got it. Tell me if you want to change anything." });
+        }
+      } finally { b.disabled = false; }
+    };
+    $("presets").appendChild(b);
+  }
+}).catch(() => {});

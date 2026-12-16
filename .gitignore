@@ -13,6 +13,7 @@ NASIL_CALISTIRILIR.md
 
 # generated at build time (tools/build_web.py)
 web/py/
+web/strategies/
 web/data/*.gz
 netlify/lib/prompt.mjs
 .netlify/
