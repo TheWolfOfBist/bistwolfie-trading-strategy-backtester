@@ -10,7 +10,13 @@ import numpy as np
 import pandas as pd
 
 from .config import StudyConfig
-from .engine import run_spec, session_labels, to_params
+from .engine import funnel_text, run_spec, session_labels, to_params
+
+
+class TooFewTrades(ValueError):
+    def __init__(self, n, funnel):
+        super().__init__(f"Only {n} trades in the whole period, too few to judge. Where setups were lost:\n{funnel}")
+        self.n, self.funnel = n, funnel
 from .report import build_report, results_json
 from .spec import describe, validate
 from .stats import bootstrap_ci, prop_monte_carlo, random_baseline, summary, walk_forward_grid
@@ -89,9 +95,10 @@ def run_study(bars: pd.DataFrame, spec: dict, out_dir="reports", cfg: StudyConfi
     log(f"execution on {'1-minute' if m1 is not None else cfg.timeframe} data; {len(bars):,} bars "
         f"from {bars.index[0]:%Y-%m-%d} to {bars.index[-1]:%Y-%m-%d}")
     log(f"scanning {len(bars):,} {spec['timeframe']} candles of {spec['market']} for setups")
-    trades = run_fn(spec)
+    stats = {}
+    trades = run_spec(bars, spec, m1, stats)
     if trades.empty or len(trades) < 10:
-        raise ValueError(f"Only {len(trades)} trades — too few to judge. Loosen the rules or add sessions.")
+        raise TooFewTrades(len(trades), funnel_text(stats))
     r = trades["r"].to_numpy()
     s = summary(r)
     log(f"main test: {s['trades']} trades, expectancy {s['expectancy_r']:+.3f}R, win rate {s['win_rate']:.1%}")

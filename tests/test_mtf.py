@@ -94,6 +94,9 @@ CASES = {
     "liquidity on 1h swings": {"entry": {**SEQ, "liquidity": {"type": "swing", "tf": "1h"}}},
     "MSS on 15m": {"entry": {**SEQ, "confirmation": {"type": "mss", "tf": "15min", "within_bars": 48}}},
     "FVG on 15m": {"entry": {**SEQ, "confirmation": {"type": "mss", "within_bars": 72}, "zone": {"type": "fvg", "tf": "15min"}}},
+    "1h FVG left by the move after a 15m MSS": {"entry": {**SEQ, "liquidity": {"type": "prev_day"},
+        "confirmation": {"type": "mss", "tf": "15min", "within_bars": 48}, "zone": {"type": "fvg", "tf": "1h"}},
+        "target": {"type": "liquidity", "level": "prev_day", "min_rr": 1.0}},
     "OB on 15m": {"entry": {**SEQ, "zone": {"type": "order_block", "tf": "15min"}}},
     "weekly OB context": {"entry": SEQ, "filters": [{"type": "zone", "zone": "order_block", "tf": "1D", "within_bars": 288}]},
     "4h discount + 1h trend": {"entry": SEQ, "filters": [{"type": "premium_discount", "tf": "4h"},
@@ -190,3 +193,12 @@ def test_describe_mentions_every_step_timeframe():
     txt = " ".join(describe({**BASE, **CASES["weekly OB context"],
                              "entry": {**SEQ, "confirmation": {"type": "mss", "tf": "15min"}, "zone": {"type": "fvg", "tf": "1h"}}}))
     assert "15-minute chart" in txt and "1-hour chart" in txt and "daily order block" in txt
+
+
+def test_funnel_explains_where_setups_are_lost(data):
+    from smc_lab.engine import funnel_text
+    m1, bars = data
+    st = {}
+    run_spec(bars, {**BASE, "entry": SEQ, "filters": [{"type": "zone", "zone": "order_block", "tf": "1W"}]}, m1, st)
+    assert st["sweeps"] >= st["confirmed"] >= st["zone_found"] >= st["risk_ok"] >= st["target_ok"] >= st["passed_filters"] >= st["filled"]
+    assert "liquidity sweeps" in funnel_text(st)

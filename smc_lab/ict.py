@@ -323,7 +323,7 @@ def feature(F: pd.DataFrame, ind: dict, cache: dict) -> np.ndarray:
 
 
 # ------------------------------------------------------------------ the general ICT sequence
-def sequence_setups(F: pd.DataFrame, kz: np.ndarray, entry: dict, target: dict, p, direction: int):
+def sequence_setups(F: pd.DataFrame, kz: np.ndarray, entry: dict, target: dict, p, direction: int, stats=None):
     """Generalised ICT model on the long-side frame F:
 
       1. LIQUIDITY  a sell-side level (see liquidity_levels) is traded through, inside a session if any
@@ -366,9 +366,25 @@ def sequence_setups(F: pd.DataFrame, kz: np.ndarray, entry: dict, target: dict, 
         h = I.htf_bars(F, zone_tf)
         zctx = (tuple(h[k].to_numpy(float) for k in ("open", "high", "low", "close")), mtf.closed_htf_pos(F, h, zone_tf))
     use_kz = p.use_killzones
+    st = stats if stats is not None else {}
+    for k in ("sweeps", "confirmed", "zone_found", "risk_ok", "target_ok"):
+        st.setdefault(k, 0)
+    bump = lambda k: st.__setitem__(k, st.get(k, 0) + 1)
     setups, used = [], set()
     last_sh, pending = None, None
+    waiting = None   # HTF entry zone: confirmed setup waiting for the higher-timeframe FVG/OB candle to close
     for t in range(N):
+        if waiting is not None:
+            w, deadline = waiting
+            w["extreme"] = min(w["extreme"], L[t])
+            if zctx[1][t] != zctx[1][t - 1]:               # a new HTF candle closed at this bar
+                s = _order(O, H, L, C, w, t, zone, buf, min_gap, target, tgt_level, p, zctx, bump)
+                if s is not None:
+                    s.update(direction=direction, killzone=kz[w["sweep_idx"]], signal_idx=t, mss_idx=w["mss_idx"])
+                    setups.append(s)
+                    waiting = None
+            if waiting is not None and (t >= deadline or C[t] < w["extreme"]):
+                waiting = None                                # zone never formed, or the low was taken again
         i = t - 1 - n
         if htf_trig is not None:
             v = htf_trig[t]
@@ -390,10 +406,14 @@ def sequence_setups(F: pd.DataFrame, kz: np.ndarray, entry: dict, target: dict, 
                 ok = (C[t] > O[t]) and np.isfinite(atr[t]) and (C[t] - O[t]) >= conf.get("atr_mult", 1.5) * atr[t] \
                      and C[t] > H[pending["sweep_idx"]]
             if ok:
-                s = _order(O, H, L, C, pending, t, zone, buf, min_gap, target, tgt_level, p, zctx)
+                bump("confirmed")
+                s = _order(O, H, L, C, pending, t, zone, buf, min_gap, target, tgt_level, p, zctx, bump)
                 if s is not None:
                     s.update(direction=direction, killzone=kz[pending["sweep_idx"]], signal_idx=t, mss_idx=t)
                     setups.append(s)
+                elif zctx is not None and waiting is None:
+                    # the higher-timeframe zone is usually left by the displacement itself: wait for its candle to close
+                    waiting = (dict(pending, mss_idx=t), t + window)
                 pending = None
                 continue
             if t - pending["sweep_idx"] >= window:
@@ -403,6 +423,7 @@ def sequence_setups(F: pd.DataFrame, kz: np.ndarray, entry: dict, target: dict, 
             used.add(ids[t])
             in_kz = (kz[t] != "") or not use_kz
             if pending is None and in_kz:
+                bump("sweeps")
                 if conf["type"] == "mss":
                     if last_sh is not None and last_sh[1] > lv:
                         pending = {"sweep_idx": t, "swept_level": lv, "extreme": L[t], "trigger": last_sh[1]}
@@ -415,7 +436,7 @@ def mirror_frame(F):
     return I.mirror(F)
 
 
-def _order(O, H, L, C, pending, u, zone, buf, min_gap, target, tgt_level, p, zctx=None):
+def _order(O, H, L, C, pending, u, zone, buf, min_gap, target, tgt_level, p, zctx=None, bump=lambda k: None):
     s0 = pending["sweep_idx"]
     ztype, mode = zone["type"], zone.get("entry", "ce")
     z = None
@@ -443,18 +464,21 @@ def _order(O, H, L, C, pending, u, zone, buf, min_gap, target, tgt_level, p, zct
         entry = hi - 0.705 * (hi - lo) if mode == "ce" else z[2]
     if z is None:
         return None
+    bump("zone_found")
     if ztype != "ote":
         entry = (z[1] + z[2]) / 2 if mode == "ce" else z[2]
     stop = pending["extreme"] - buf
     risk_pips = (entry - stop) / PIP
     if not (p.min_risk_pips <= risk_pips <= p.max_risk_pips):
         return None
+    bump("risk_ok")
     if target["type"] == "rr":
         tgt = entry + target["value"] * (entry - stop)
     else:
         tgt = tgt_level[u]
         if not np.isfinite(tgt) or (tgt - entry) < target.get("min_rr", 1.0) * (entry - stop):
             return None
+    bump("target_ok")
     return {"sweep_idx": s0, "zone_idx": z[0], "zone_type": ztype, "zone_bottom": z[1], "zone_top": z[2],
             "fvg_idx": z[0], "fvg_bottom": z[1], "fvg_top": z[2],
             "swept_level": pending["swept_level"], "entry": entry, "stop": stop, "target": tgt,

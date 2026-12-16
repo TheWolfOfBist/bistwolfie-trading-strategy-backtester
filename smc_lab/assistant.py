@@ -40,6 +40,8 @@ How to work:
   style scalp, "day trade/intraday" -> style day, "swing" -> style swing. If they mention no style, use day.
 - Context ("when price is in a weekly OB", "in discount on 4H", "1H trend bullish") goes in "filters".
   Trade management (breakeven, partials, trailing, max trades per day, close by a time) goes in "management".
+- Bar counts are candles of the signal chart: on 5min, 12 = 1 hour and 288 = 1 day; on 1h, 24 = 1 day. Convert
+  correctly when you explain them.
 - Long strategies with 10+ conditions are fine: map every condition the user gives to a block, and in your
   one-or-two-sentence summary say which of their conditions you could not express, if any.
 - Rules are written for the LONG side only; shorts are mirrored automatically. Never write a "short" list

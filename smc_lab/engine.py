@@ -84,16 +84,21 @@ def _rules_signal(frame, rules, cache) -> np.ndarray:
     return sig
 
 
-def _condition_setups(bars, spec, p: Params, direction, labels, cache):
+def _condition_setups(bars, spec, p: Params, direction, labels, cache, stats=None):
+    st = stats if stats is not None else {}
+    add = lambda k, n: st.__setitem__(k, st.get(k, 0) + int(n))
     e, st, tg = spec["entry"], spec["stop"], spec["target"]
     F = bars if direction == 1 else I.mirror(bars)
     if direction == -1 and "short" in e:
         sig = _rules_signal(bars, e["short"], cache)      # explicit short rules, written on the normal chart
     else:
         sig = _rules_signal(F, e["long"], cache)          # long rules (mirrored chart for shorts)
-    sig &= _filter_mask(bars, spec, direction, cache)
+    add("signals", sig.sum())
     if spec["sessions"]:
         sig &= labels != ""
+        add("in_session", sig.sum())
+    sig &= _filter_mask(bars, spec, direction, cache)
+    add("passed_filters", sig.sum())
     C, L = F["close"].to_numpy(float), F["low"].to_numpy(float)
     atr_s = I.evaluate(F, {"ind": "atr", "period": int(st.get("period", tg.get("period", 14)))}, cache)
     lookback = int(st.get("lookback", 10))
@@ -113,6 +118,7 @@ def _condition_setups(bars, spec, p: Params, direction, labels, cache):
         risk_pips = risk / PIP
         if not p.min_risk_pips <= risk_pips <= p.max_risk_pips:
             continue
+        add("risk_ok", 1)
         if tg["type"] == "rr":
             target = entry + tg["value"] * risk
         elif tg["type"] == "pips":
@@ -126,7 +132,19 @@ def _condition_setups(bars, spec, p: Params, direction, labels, cache):
     return out
 
 
-def run_spec(bars: pd.DataFrame, spec: dict, m1: pd.DataFrame | None = None) -> pd.DataFrame:
+FUNNEL = [("sweeps", "liquidity sweeps inside the sessions"), ("confirmed", "confirmed by the MSS / displacement in time"),
+          ("zone_found", "with an entry zone formed by the move"), ("risk_ok", "with a stop size inside the limits"),
+          ("target_ok", "with a valid target"), ("signals", "candles where all entry rules were true"),
+          ("in_session", "inside the sessions"), ("passed_filters", "passing the context filters"),
+          ("filled", "orders filled (one trade at a time, daily limit)")]
+
+
+def funnel_text(stats: dict) -> str:
+    """Where setups were lost, as plain lines: helps find the rule that is too strict."""
+    return "\n".join(f"{stats[k]:>8,}  {label}" for k, label in FUNNEL if k in stats)
+
+
+def run_spec(bars: pd.DataFrame, spec: dict, m1: pd.DataFrame | None = None, stats: dict | None = None) -> pd.DataFrame:
     spec = validate(spec)
     p = to_params(spec)
     labels = session_labels(bars.index, spec)
@@ -138,13 +156,17 @@ def run_spec(bars: pd.DataFrame, spec: dict, m1: pd.DataFrame | None = None) -> 
         for d in dirs:
             mask = _filter_mask(bars, spec, d, cache)
             F = bars if d == 1 else I.mirror(bars)
-            for s in ict.sequence_setups(F, kz, spec["entry"], spec["target"], p, d):
+            for s in ict.sequence_setups(F, kz, spec["entry"], spec["target"], p, d, stats):
                 if mask[s["signal_idx"]]:
                     setups.append(s)
+        if stats is not None and spec["filters"]:
+            stats["passed_filters"] = len(setups)
     else:
         for d in dirs:
-            setups += _condition_setups(bars, spec, p, d, labels, cache)
+            setups += _condition_setups(bars, spec, p, d, labels, cache, stats)
     trades = pd.DataFrame(execute(setups, ExecFeed(bars, m1), len(bars), p, spec["management"]))
+    if stats is not None:
+        stats["filled"] = len(trades)
     if trades.empty:
         return trades
     trades["signal_time"] = bars.index[trades["signal_idx"].to_numpy()]

@@ -11,7 +11,7 @@ from .config import StudyConfig
 from .data import resample
 from .report import verdict
 from .spec import SpecError, describe, validate
-from .study import prepare, run_study
+from .study import TooFewTrades, prepare, run_study
 from .webdata import decode
 
 WEB_CFG = StudyConfig(n_random_sims=200, n_bootstrap=5000, n_monte_carlo=3000)
@@ -96,8 +96,11 @@ def run(spec_json: str, progress=None) -> str:
     if sym not in _STATE:
         raise RuntimeError(f"{sym} market data not loaded")
     bars, m1 = prepare(_STATE[sym], validate(spec)["timeframe"], _CACHE)
-    res = run_study(bars, spec, out_dir="/tmp/reports", cfg=WEB_CFG,
-                    m1=m1, progress=progress, compact_grid=True)
+    try:
+        res = run_study(bars, spec, out_dir="/tmp/reports", cfg=WEB_CFG,
+                        m1=m1, progress=progress, compact_grid=True)
+    except TooFewTrades as e:
+        return json.dumps({"error": "too_few_trades", "trades": e.n, "funnel": e.funnel})
     kind, text = verdict(res)
     with open(res["report_path"], encoding="utf-8") as f:
         report = f.read()

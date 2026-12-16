@@ -210,6 +210,7 @@ async function runBacktest() {
   const t0 = performance.now();
   try {
     const r = await call("run", { spec });
+    if (r.error === "too_few_trades") { tooStrict(r); return; }
     const s = r.summary, b = r.bootstrap, oos = r.oos || {};
     termEnd(`done in ${((performance.now() - t0) / 1000).toFixed(0)} s: ${s.trades} trades, ${R(s.expectancy_r)} per trade`, true);
     $("result").innerHTML = `
@@ -239,6 +240,28 @@ async function runBacktest() {
   } finally {
     $("run").disabled = false; $("run").textContent = "Run again";
   }
+}
+
+// ---------------------------------------------------------------- rules that almost never trigger
+function tooStrict(r) {
+  termEnd(`only ${r.trades} trades in the whole period: too few to judge`, false);
+  const log = $("progress").querySelector(".term-log");
+  for (const line of r.funnel.split("\n")) {
+    const li = document.createElement("li"); li.className = "done funnel";
+    li.innerHTML = `<time></time><span>${esc(line.trim())}</span>`;
+    log.appendChild(li);
+  }
+  const d = addMsg("note", `These rules produced only ${r.trades} trades in 12 years. The terminal on the right shows ` +
+    `where setups were lost, step by step: the biggest drop is the rule to loosen.`);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "btn-ask"; b.textContent = "Ask the AI to loosen the strictest rule";
+  b.onclick = () => {
+    b.disabled = true;
+    send((userLanguage() === "tr" ? "Bu kurallar çok az işlem üretti. Kurulumların elendiği yerler:\n" :
+          "These rules produced too few trades. Where setups were lost:\n") + r.funnel +
+         (userLanguage() === "tr" ? "\nEn çok eleyen kuralı gevşet, gerisini aynı bırak." : "\nLoosen the rule that removes the most, keep the rest."));
+  };
+  d.appendChild(b);
 }
 
 // ---------------------------------------------------------------- AI review of a finished backtest
