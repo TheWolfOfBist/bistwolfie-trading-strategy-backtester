@@ -19,3 +19,4 @@ netlify/lib/prompt.mjs
 .netlify/
 node_modules/
 package-lock.json
+web/data/markets.json

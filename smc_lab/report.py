@@ -1,6 +1,7 @@
 """Self-contained HTML research report (Plotly charts)."""
 from __future__ import annotations
 
+
 import html
 import json
 
@@ -8,6 +9,8 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
+
+from . import instruments
 
 INK, MUTED, ACCENT, GOOD, BAD, GRID = "#000000", "#5c6157", "#2f7d1f", "#3a9d23", "#c2362b", "#e1e6dc"
 
@@ -51,6 +54,8 @@ def build_report(res: dict, bars: pd.DataFrame, path: str):
     t = res["trades"]
     s, b = res["summary"], res["bootstrap"]
     cost = res["spec"]["costs"]["cost_pips"]
+    inst = instruments.get(res["spec"]["market"])
+    unit = "points" if inst.unit == "points" else "pips"
     split = pd.Timestamp(res["in_sample_end"], tz=bars.index.tz)
     sections = []
 
@@ -137,7 +142,7 @@ def build_report(res: dict, bars: pd.DataFrame, path: str):
     # 6. example trades
     ex_html = ""
     for _, tr in _pick_examples(t).iterrows():
-        ex_html += _fig_html(_trade_chart(bars, tr))
+        ex_html += _fig_html(_trade_chart(bars, tr, inst))
     sections.append(("What the algorithm actually trades", ex_html,
                      "Blue dotted = signal candle; blue = entry, red = stop, green = target. ICT sequence trades also show the swept liquidity (grey dotted) and the entry zone (shaded: FVG, order block or OTE)."))
 
@@ -170,7 +175,7 @@ table{{border-collapse:collapse;font-size:14px;width:100%}} td,th{{padding:6px 1
 @media(max-width:720px){{.cards{{grid-template-columns:repeat(2,1fr)}}}}
 </style></head><body><main>
 <h1>Does “{html.escape(res['label'])}” have an edge?</h1>
-<p class="sub">EURUSD · {res['start']} → {res['end']} · {res['bars']:,} bars ({res['timeframe']}) · costs {cost} pips/trade</p>
+<p class="sub">{inst.symbol} · {res['start']} → {res['end']} · {res['bars']:,} bars ({res['timeframe']}) · costs {cost} {unit}/trade</p>
 <div class="verdict {kind}"><b>Verdict.</b> {text}</div>
 <div class="cards">{''.join(f'<div class="card"><div class="k">{k}</div><div class="v">{v}</div></div>' for k, v in cards)}</div>
 {''.join(f'<h2>{h}</h2><p class="note">{n}</p><section>{body}</section>' for h, body, n in sections)}
@@ -204,23 +209,26 @@ def _pick_examples(t):
     return pd.DataFrame(picks)
 
 
-def _trade_chart(bars, tr):
-    has = lambda k: k in tr and pd.notna(tr[k])
+def _trade_chart(bars, tr, inst=None):
+    """Chart one trade in real prices (the engine works in scaled units, see instruments.py)."""
+    k = 1.0 / inst.scale if inst is not None else 1.0
+    px = lambda v: v * k
+    has = lambda key: key in tr and pd.notna(tr[key])
     start = int(tr["sweep_idx"]) if has("sweep_idx") else int(tr["signal_idx"])
     a = max(start - 30, 0)
     z = min(int(tr["exit_idx"]) + 15, len(bars) - 1)
-    w = bars.iloc[a:z + 1]
+    w = bars.iloc[a:z + 1][["open", "high", "low", "close"]] * k
     fig = go.Figure(go.Candlestick(x=w.index, open=w["open"], high=w["high"], low=w["low"], close=w["close"],
                                    increasing_line_color="#3a9d23", decreasing_line_color="#000000", showlegend=False))
     if has("fvg_idx"):
         f0 = bars.index[int(tr["fvg_idx"]) - 2]
-        fig.add_shape(type="rect", x0=f0, x1=tr["exit_time"], y0=tr["fvg_bottom"], y1=tr["fvg_top"],
+        fig.add_shape(type="rect", x0=f0, x1=tr["exit_time"], y0=px(tr["fvg_bottom"]), y1=px(tr["fvg_top"]),
                       fillcolor="rgba(159,232,112,0.35)", line_width=0)
     if has("swept_level"):
-        fig.add_shape(type="line", x0=w.index[0], x1=tr["sweep_time"], y0=tr["swept_level"], y1=tr["swept_level"],
+        fig.add_shape(type="line", x0=w.index[0], x1=tr["sweep_time"], y0=px(tr["swept_level"]), y1=px(tr["swept_level"]),
                       line=dict(color=MUTED, dash="dot"))
         fig.add_vline(x=tr["sweep_time"], line=dict(color=MUTED, width=1, dash="dot"))
-    for y, col in ((tr["entry"], ACCENT), (tr["stop"], BAD), (tr["target"], GOOD)):
+    for y, col in ((px(tr["entry"]), ACCENT), (px(tr["stop"]), BAD), (px(tr["target"]), GOOD)):
         fig.add_shape(type="line", x0=tr["fill_time"], x1=tr["exit_time"], y0=y, y1=y, line=dict(color=col, width=2))
     fig.add_vline(x=tr["signal_time"], line=dict(color=ACCENT, width=1, dash="dot"))
     fig.update_layout(title=f"{tr['side'].upper()} · {tr['killzone']} · {tr['fill_time']:%Y-%m-%d %H:%M} NY · "

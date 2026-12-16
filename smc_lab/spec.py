@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import copy
 
+from . import instruments
+
 SESSIONS = {  # New York local time, [start, end)
     "asia": (20, 24),
     "london": (2, 5),
@@ -133,10 +135,16 @@ def validate(spec: dict) -> dict:
     """Return a normalised copy of `spec` with defaults filled in, or raise SpecError listing every problem."""
     if not isinstance(spec, dict):
         raise SpecError(["spec must be a JSON object"])
-    s = _merge(DEFAULTS, spec)
     errs = []
-    if s["market"] != "EURUSD":
-        errs.append("market: only EURUSD data is available for now")
+    try:
+        inst = instruments.get(spec.get("market", "EURUSD"))
+    except KeyError as ex:
+        errs.append("market: " + str(ex).strip("'\""))
+        inst = instruments.INSTRUMENTS["EURUSD"]
+    base = copy.deepcopy(DEFAULTS)   # costs and stop-size limits depend on the market
+    base.update(market=inst.symbol, costs={"cost_pips": inst.cost_pips},
+                risk_limits={"min_risk_pips": inst.min_risk_pips, "max_risk_pips": inst.max_risk_pips})
+    s = _merge(base, {**spec, "market": inst.symbol})
     if s["timeframe"] != "5min":
         errs.append("timeframe: signals run on 5min candles (use 'tf' on price indicators, or htf_bias, for higher timeframes)")
     if s["direction"] not in {"long", "short", "both"}:
@@ -255,8 +263,10 @@ def _rule_txt(r):
 def describe(spec: dict) -> list[str]:
     """Plain-English bullet points the user confirms before the test runs."""
     s = validate(spec)
+    inst = instruments.get(s["market"])
+    u = "points" if inst.unit == "points" else "pips"
     side = {"both": "long and short", "long": "long only", "short": "short only"}[s["direction"]]
-    out = [f"Market: EURUSD, 5-minute candles, {side}."]
+    out = [f"Market: {inst.symbol} ({inst.title}; 1 {u[:-1]} = {inst.pip:g}), 5-minute candles, {side}."]
     out.append("Sessions (New York time): " + (", ".join(
         x if isinstance(x, str) else x["name"] for x in s["sessions"]) or "all hours") + ".")
     e = s["entry"]
@@ -276,7 +286,7 @@ def describe(spec: dict) -> list[str]:
         how = ("the middle" if z["type"] != "ote" else "70.5%") if z.get("entry", "ce") == "ce" else \
               ("the first touch" if z["type"] != "ote" else "62%")
         out.append(f"Step 3 – entry: limit order at {how} of {where} formed by the move.")
-        out.append(f"Stop: {e['stop_buffer_pips']} pip beyond the sweep extreme.")
+        out.append(f"Stop: {e['stop_buffer_pips']} {u} beyond the sweep extreme.")
     else:
         for side_ in ("long", "short"):
             if side_ in e:
@@ -285,7 +295,7 @@ def describe(spec: dict) -> list[str]:
         if "short" not in e and s["direction"] != "long":
             out.append("Short entry: mirror image of the long rules.")
         st = s["stop"]
-        out.append({"pips": f"Stop: {st.get('value')} pips.",
+        out.append({"pips": f"Stop: {st.get('value')} {u}.",
                     "atr": f"Stop: {st.get('mult')} × ATR({st.get('period', 14)}).",
                     "swing": f"Stop: beyond the lowest low of the last {st.get('lookback', 10)} candles."}[st["type"]])
     tg = s["target"]
@@ -293,7 +303,7 @@ def describe(spec: dict) -> list[str]:
         out.append("Target: opposite liquidity — " + _LIQ[tg.get("level", "prev_day")].format(
             s=tg.get("session", "london")).replace("low", "high") + f" (skipped if less than {tg.get('min_rr', 1.0)}R).")
     else:
-        out.append({"rr": f"Target: {tg.get('value')} × risk (R).", "pips": f"Target: {tg.get('value')} pips.",
+        out.append({"rr": f"Target: {tg.get('value')} × risk (R).", "pips": f"Target: {tg.get('value')} {u}.",
                     "atr": f"Target: {tg.get('mult', tg.get('value'))} × ATR."}[tg["type"]])
     for f in s["filters"]:
         if f["type"] == "htf_bias":
@@ -305,5 +315,5 @@ def describe(spec: dict) -> list[str]:
             out.append("Filter: only on " + ", ".join(names[d] for d in f["days"]) + ".")
     m = s["management"]
     exp = f"Unfilled limit orders expire after {m['entry_window_bars'] * 5} min; t" if e["type"] == "ict_sequence" else "T"
-    out.append(f"{exp}ime stop after {m['max_hold_bars'] * 5 // 60} h; costs {s['costs']['cost_pips']} pip per trade.")
+    out.append(f"{exp}ime stop after {m['max_hold_bars'] * 5 // 60} h; costs {s['costs']['cost_pips']} {u} per trade.")
     return out

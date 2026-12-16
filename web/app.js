@@ -10,7 +10,7 @@ const EXAMPLES = [
 ];
 
 const history = [];           // [{role, content}] sent to the AI
-let spec = null, runs = 0, busy = false;
+let spec = null, rawSpec = null, market = "EURUSD", runs = 0, busy = false;
 
 // ---------------------------------------------------------------- worker
 const worker = new Worker("worker.js");
@@ -66,8 +66,10 @@ async function respond() {
     if (!m) return { prose: text.trim(), raw: text };
     let errors;
     try {
-      const check = await call("check", { spec: JSON.parse(m[1]) });
-      if (check.ok) return { prose, raw: text, spec: check.spec, rules: check.rules };
+      const parsed = JSON.parse(m[1]);
+      if (parsed.market) pickMarket(parsed.market, false);
+      const check = await call("check", { spec: { ...parsed, market: parsed.market || market } });
+      if (check.ok) return { prose, raw: text, spec: check.spec, rules: check.rules, parsed };
       errors = check.errors;
     } catch (e) {
       errors = ["JSON syntax error: " + e.message];
@@ -94,7 +96,7 @@ async function send(message) {
     history.push({ role: "assistant", content: t.raw });
     if (t.prose) addMsg("bot", t.prose);
     if (t.spec) {
-      setSpec(t.spec, t.rules);
+      setSpec(t.spec, t.rules, t.parsed);
       addMsg("note", "Your rules are on the right. If they match your idea, press Run backtest. If not, tell me what to change.");
     }
     if (t.error) addMsg("err", "I could not turn this into valid rules yet: " + t.error);
@@ -107,8 +109,10 @@ async function send(message) {
   }
 }
 
-function setSpec(s, rules) {
+function setSpec(s, rules, raw) {
   spec = s;
+  if (raw) rawSpec = raw;
+  pickMarket(s.market, false);
   $("rules").className = "rules";
   $("rules").innerHTML = "<ul>" + rules.map(r => `<li>${esc(r)}</li>`).join("") + "</ul>" +
     (s.direction === "both" ? '<div class="mirror">Shorts are the mirror image of the long rules.</div>' : "");
@@ -167,6 +171,38 @@ async function runBacktest() {
   }
 }
 
+// ---------------------------------------------------------------- markets
+let MARKETS = [];
+function pickMarket(sym, recheck = true) {
+  const m = MARKETS.find(x => x.symbol === String(sym).toUpperCase()) ? String(sym).toUpperCase() : null;
+  if (!m) return;
+  const changed = m !== market;
+  market = m;
+  for (const b of $("markets").children) b.setAttribute("aria-checked", String(b.dataset.symbol === market));
+  if (changed) call("load", { market }).catch(() => {});   // start downloading this market's data now
+  if (changed && recheck && rawSpec) {
+    // Costs and stop-size limits follow the market, so drop the old market's values before re-checking.
+    const { costs, risk_limits, ...rest } = rawSpec;
+    rawSpec = { ...rest, market };
+    call("check", { spec: rawSpec }).then(c => {
+      if (c.ok) { setSpec(c.spec, c.rules); addMsg("note", `Switched to ${market}. Costs and stop-size limits now use ${market} defaults.`); }
+      else addMsg("err", `These rules don't work on ${market}: ` + c.errors.join("; "));
+    });
+  }
+}
+call("markets", {}).then(list => {
+  MARKETS = list;
+  for (const m of list) {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.symbol = m.symbol; b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(m.symbol === market));
+    b.innerHTML = `<b>${esc(m.symbol)}</b><span>${esc(m.title)}</span>`;
+    b.title = `1 ${m.unit.replace(/s\b.*/, "")} = ${m.pip} · ${m.mb} MB of 1-minute data`;
+    b.onclick = () => { if (!busy) pickMarket(m.symbol); };
+    $("markets").appendChild(b);
+  }
+}).catch(() => {});
+
 // ---------------------------------------------------------------- wiring
 for (const ex of EXAMPLES) {
   const b = document.createElement("button");
@@ -188,9 +224,9 @@ fetch("strategies/index.json").then(r => r.json()).then(list => {
     b.onclick = async () => {
       b.disabled = true;
       try {
-        const check = await call("check", { spec: s.spec });
+        const check = await call("check", { spec: { ...s.spec, market } });
         if (check.ok) {
-          setSpec(check.spec, check.rules);
+          setSpec(check.spec, check.rules, s.spec);
           addMsg("note", `Loaded "${s.name}". Check the rules on the right and press Run backtest, or ask me to change something.`);
           history.push({ role: "user", content: "I loaded this ready-made strategy:\n```strategy\n" + JSON.stringify(check.spec) + "\n```" });
           history.push({ role: "assistant", content: "Got it. Tell me if you want to change anything." });

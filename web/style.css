@@ -135,3 +135,14 @@ pre{background:var(--mist);border-radius:var(--r-sm);padding:12px;max-height:280
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
 }
+
+/* market picker */
+.markets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 24px 8px}
+@media (max-width:720px){.markets{margin:0 16px 8px}}
+.markets button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:14px;
+  border:1.5px solid #d6dccf;background:#fff;color:#000;font:inherit;cursor:pointer;text-align:left;min-width:0}
+.markets button b{font-family:"Bricolage Grotesque",sans-serif;font-weight:700;font-size:16px;letter-spacing:-.01em}
+.markets button span{font-size:12px;color:#454745;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.markets button:hover{border-color:#163300}
+.markets button[aria-checked="true"]{background:#9FE870;border-color:#163300;color:#163300}
+.markets button:focus-visible{outline:3px solid #163300;outline-offset:2px}

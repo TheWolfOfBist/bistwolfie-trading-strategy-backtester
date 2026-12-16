@@ -1,6 +1,6 @@
 """Data acquisition and preparation.
 
-Source: HistData.com free EURUSD 1-minute bars (bid). Timestamps are EST
+Source: HistData.com free 1-minute bars (bid) for EURUSD, XAUUSD and NSXUSD (Nasdaq 100). Timestamps are EST
 *without* daylight saving (fixed UTC-5); we convert them to real New York
 time so ICT killzones line up correctly across DST changes.
 """
@@ -53,15 +53,15 @@ def _read_histdata_csv(raw: bytes) -> pd.DataFrame:
     return df[["open", "high", "low", "close"]]
 
 
-def load_raw_m1(raw_dir=RAW_DIR) -> pd.DataFrame:
+def load_raw_m1(raw_dir=RAW_DIR, pair="eurusd") -> pd.DataFrame:
     frames = []
-    for z in sorted(glob.glob(os.path.join(raw_dir, "*.zip"))):
+    for z in sorted(glob.glob(os.path.join(raw_dir, f"*{pair.upper()}*.zip"))):
         with zipfile.ZipFile(z) as zf:
             for name in zf.namelist():
                 if name.lower().endswith(".csv"):
                     frames.append(_read_histdata_csv(zf.read(name)))
     if not frames:
-        raise FileNotFoundError(f"No HistData zip files found in {raw_dir}. Run: python run.py download")
+        raise FileNotFoundError(f"No {pair.upper()} HistData zip files in {raw_dir}. Run: python run.py download")
     m1 = pd.concat(frames).sort_index()
     return m1[~m1.index.duplicated(keep="first")]
 

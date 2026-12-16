@@ -13,17 +13,29 @@ confirm them have closed. Higher-timeframe values come from the last completed h
 ```json
 {
   "name": "My strategy",
+  "market": "EURUSD",                  // EURUSD | XAUUSD (gold) | NAS100 (Nasdaq 100)
   "direction": "both",                 // long | short | both
   "sessions": ["london", "ny_am"],     // [] = all hours
   "entry":  { ... },                   // ict_sequence or conditions (below)
   "filters": [ ... ],                  // optional
   "stop":   { ... },                   // conditions entries only
   "target": { ... },
-  "costs":  {"cost_pips": 1.0},
-  "risk_limits": {"min_risk_pips": 3, "max_risk_pips": 30},
+  "costs":  {"cost_pips": 1.0},                            // optional: defaults depend on the market
+  "risk_limits": {"min_risk_pips": 3, "max_risk_pips": 30}, // optional: defaults depend on the market
   "management": {"entry_window_bars": 12, "max_hold_bars": 96}
 }
 ```
+
+**Markets and units.** Every value named `..._pips` is in the market's own unit:
+
+| market | 1 unit | default cost | default stop size limits |
+|---|---|---|---|
+| `EURUSD` | 1 pip = 0.0001 | 1.0 | 3 – 30 |
+| `XAUUSD` | 1 pip = $0.10 (gold) | 3.0 | 10 – 150 |
+| `NAS100` | 1 point = 1.0 index point | 1.5 | 5 – 80 |
+
+So "10 pip stop" on gold means $1.00, on Nasdaq "20 point stop" means `{"type": "pips", "value": 20}`.
+Leave out `costs` and `risk_limits` unless the user gives them; the market's defaults then apply.
 
 **Sessions:** `asia` 20–24, `london` 02–05, `ny_am` 07–10, `ny_lunch` 12–13, `ny_pm` 13–16,
 `silver_bullet_london` 03–04, `silver_bullet_am` 10–11, `silver_bullet_pm` 14–15,

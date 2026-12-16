@@ -19,7 +19,7 @@ const engineReady = (async () => {
   post({ type: "status", key: "engine", state: "ready", text: "Engine ready" });
 })();
 
-async function fetchWithProgress(url) {
+async function fetchWithProgress(url, label = "market") {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`could not download ${url} (HTTP ${r.status})`);
   const total = +r.headers.get("content-length") || 0;
@@ -32,7 +32,7 @@ async function fetchWithProgress(url) {
     chunks.push(value);
     got += value.length;
     post({ type: "status", key: "data", state: "loading",
-           text: `Downloading market data… ${(got / 1e6).toFixed(1)}${total ? " / " + (total / 1e6).toFixed(1) : ""} MB` });
+           text: `Downloading ${label} data… ${(got / 1e6).toFixed(1)}${total ? " / " + (total / 1e6).toFixed(1) : ""} MB` });
   }
   const buf = new Uint8Array(got);
   let o = 0;
@@ -44,23 +44,42 @@ async function fetchWithProgress(url) {
   return buf;
 }
 
-const dataReady = engineReady.then(async () => {
-  const buf = await fetchWithProgress("data/eurusd_m1.bin.gz");
-  post({ type: "status", key: "data", state: "loading", text: "Preparing 12 years of EURUSD candles…" });
-  const info = JSON.parse(runner.load_data(buf));
-  post({ type: "status", key: "data", state: "ready", text: `EURUSD ${info.start} → ${info.end}`, info });
-});
+// One data file per market, downloaded the first time that market is needed.
+const marketsReady = fetch("data/markets.json", { cache: "no-cache" }).then(r => r.json());
+const loading = new Map();
+function ensureMarket(symbol) {
+  symbol = symbol || "EURUSD";
+  if (!loading.has(symbol)) {
+    const p = (async () => {
+      const m = (await marketsReady).find(x => x.symbol === symbol);
+      if (!m) throw new Error(`no data for ${symbol}`);
+      await engineReady;
+      const buf = await fetchWithProgress(m.file, symbol);
+      post({ type: "status", key: "data", state: "loading", text: `Preparing ${symbol} candles…` });
+      const info = JSON.parse(runner.load_data(buf, symbol));
+      post({ type: "status", key: "data", state: "ready", text: `${symbol} ${info.start} → ${info.end}`, info });
+      return info;
+    })();
+    p.catch(e => { loading.delete(symbol); post({ type: "status", key: "data", state: "error", text: `${symbol} data failed to load: ` + e }); });
+    loading.set(symbol, p);
+  }
+  return loading.get(symbol);
+}
 engineReady.catch(e => post({ type: "status", key: "engine", state: "error", text: "Engine failed to load: " + e }));
-dataReady.catch(e => post({ type: "status", key: "data", state: "error", text: "Market data failed to load: " + e }));
+ensureMarket("EURUSD").catch(() => {});
 
 self.onmessage = async ({ data }) => {
-  const { id, cmd, spec } = data;
+  const { id, cmd, spec, market } = data;
   try {
     if (cmd === "check") {
       await engineReady;
       post({ id, ok: true, result: JSON.parse(runner.check(JSON.stringify(spec))) });
+    } else if (cmd === "load") {
+      post({ id, ok: true, result: await ensureMarket(market) });
+    } else if (cmd === "markets") {
+      post({ id, ok: true, result: await marketsReady });
     } else if (cmd === "run") {
-      await dataReady;
+      await ensureMarket(spec.market);
       const progress = (m) => post({ type: "progress", text: String(m) });
       const out = runner.run(JSON.stringify(spec), progress);
       post({ id, ok: true, result: JSON.parse(out) });
