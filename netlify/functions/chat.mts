@@ -38,6 +38,7 @@ export default async (req: Request) => {
   const env = Netlify.env.get("GEMINI_MODEL")
   const models = env ? [env] : DEFAULT_MODELS
   let lastError = ""
+  const tried: string[] = []          // short, secret-free status per model, returned on failure
   const started = Date.now()
   for (const model of models) {
     const left = Math.min(14_000, 25_000 - (Date.now() - started))   // stay inside the platform's request limit
@@ -53,6 +54,7 @@ export default async (req: Request) => {
       })
     } catch (e) {
       lastError = `${model}: ${e instanceof Error ? e.name : "network error"} after ${Date.now() - t0} ms`
+      tried.push(`${model}: ${e instanceof Error && e.name === "TimeoutError" ? "timeout" : "network error"} (${Date.now() - t0} ms)`)
       console.error("Gemini error", lastError)
       continue
     }
@@ -64,13 +66,15 @@ export default async (req: Request) => {
     }
     const detail = (await r.text()).slice(0, 400).replace(/\s+/g, " ")
     lastError = `${model}: HTTP ${r.status} ${detail}`
+    const code = /"status":\s*"([A-Z_]+)"/.exec(detail)?.[1] ?? ""
+    tried.push(`${model}: HTTP ${r.status} ${code}`.trim())
     console.error("Gemini error", lastError)
     if (/API[_ ]KEY|API key/i.test(detail)) {
       return Response.json({ error: "The AI assistant's API key is not valid. The site owner needs to update it." }, { status: 503 })
     }
   }
   console.error("Gemini failed", lastError)
-  return Response.json({ error: "The AI service is busy or unavailable. Please try again in a minute." }, { status: 503 })
+  return Response.json({ error: "The AI service is busy or unavailable. Please try again in a minute.", tried }, { status: 503 })
 }
 
 export const config: Config = { path: "/api/chat", method: "POST" }
