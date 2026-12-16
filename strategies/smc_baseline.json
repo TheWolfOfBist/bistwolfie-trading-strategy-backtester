@@ -1,0 +1,9 @@
+{
+  "name": "ICT Sweep-MSS-FVG (baseline)",
+  "direction": "both",
+  "sessions": ["london", "ny_am"],
+  "entry": {"type": "smc_sweep_mss_fvg", "swing_n": 3, "max_bars_to_mss": 24, "min_fvg_pips": 1.0,
+            "entry_mode": "ce", "stop_buffer_pips": 1.0},
+  "target": {"type": "rr", "value": 2.0},
+  "costs": {"cost_pips": 1.0}
+}

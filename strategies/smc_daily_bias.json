@@ -1,0 +1,11 @@
+{
+  "name": "ICT Sweep-MSS-FVG + daily bias",
+  "hypothesis": "Pre-registered 2026-12-16, before running on real data: trading the baseline setup only in the direction of the previous completed daily candle (17:00 NY rollover) turns expectancy positive after costs. All other rules identical to smc_baseline.json.",
+  "direction": "both",
+  "sessions": ["london", "ny_am"],
+  "entry": {"type": "smc_sweep_mss_fvg", "swing_n": 3, "max_bars_to_mss": 24, "min_fvg_pips": 1.0,
+            "entry_mode": "ce", "stop_buffer_pips": 1.0},
+  "filters": [{"type": "htf_bias", "tf": "1D", "method": "prev_candle"}],
+  "target": {"type": "rr", "value": 2.0},
+  "costs": {"cost_pips": 1.0}
+}

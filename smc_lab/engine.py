@@ -1,0 +1,138 @@
+"""Turns a validated strategy spec into trades using the tested building blocks."""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from . import indicators as I
+from .config import PIP, Params
+from .spec import SESSIONS, validate
+from .strategy import ExecFeed, execute, find_setups
+from .structure import killzone_labels
+
+
+def session_table(spec) -> tuple:
+    out = []
+    for x in spec["sessions"]:
+        out.append((x, *SESSIONS[x]) if isinstance(x, str) else (x["name"], x["start"], x["end"]))
+    return tuple(out)
+
+
+def session_labels(index, spec) -> np.ndarray:
+    tab = session_table(spec)
+    return killzone_labels(index, tab) if tab else np.full(len(index), "all", dtype=object)
+
+
+def to_params(spec) -> Params:
+    """Execution/cost settings shared by every entry type (+ SMC parameters)."""
+    e, m, rl = spec["entry"], spec["management"], spec["risk_limits"]
+    kw = dict(rr=float(spec["target"].get("value", 2.0)), cost_pips=float(spec["costs"]["cost_pips"]),
+              entry_window_bars=int(m["entry_window_bars"]), max_hold_bars=int(m["max_hold_bars"]),
+              min_risk_pips=float(rl["min_risk_pips"]), max_risk_pips=float(rl["max_risk_pips"]),
+              killzones=session_table(spec) or (("all", 0, 24),), use_killzones=bool(spec["sessions"]))
+    if e["type"] == "smc_sweep_mss_fvg":
+        kw.update(swing_n=int(e["swing_n"]), max_bars_to_mss=int(e["max_bars_to_mss"]),
+                  min_fvg_pips=float(e["min_fvg_pips"]), entry_mode=e["entry_mode"],
+                  stop_buffer_pips=float(e["stop_buffer_pips"]))
+    return Params(**kw)
+
+
+def _filter_mask(bars, spec, direction) -> np.ndarray:
+    ok = np.ones(len(bars), bool)
+    for f in spec["filters"]:
+        if f["type"] == "htf_bias":
+            bias = I.htf_bias(bars, f.get("tf", "1D"), f.get("method", "prev_candle"), f.get("period", 20))
+            ok &= bias == direction
+        elif f["type"] == "weekdays":
+            ok &= np.isin(bars.index.weekday, f["days"])
+    return ok
+
+
+def _rules_signal(frame, rules, cache) -> np.ndarray:
+    sig = np.ones(len(frame), bool)
+    for r in rules:
+        a = I.evaluate(frame, r["left"], cache)
+        b = I.evaluate(frame, r["right"], cache)
+        with np.errstate(invalid="ignore"):
+            op = r["op"]
+            if op in (">", "<", ">=", "<="):
+                cur = {">": a > b, "<": a < b, ">=": a >= b, "<=": a <= b}[op]
+            else:
+                pa, pb = np.roll(a, 1), np.roll(b, 1)
+                pa[0] = pb[0] = np.nan
+                cur = (a > b) & (pa <= pb) if op == "crosses_above" else (a < b) & (pa >= pb)
+        sig &= np.nan_to_num(cur, nan=0).astype(bool)
+    return sig
+
+
+def _condition_setups(bars, spec, p: Params, direction, labels, cache):
+    e, st, tg = spec["entry"], spec["stop"], spec["target"]
+    F = bars if direction == 1 else I.mirror(bars)
+    if direction == -1 and "short" in e:
+        sig = _rules_signal(bars, e["short"], cache)      # explicit short rules, written on the normal chart
+    else:
+        sig = _rules_signal(F, e["long"], cache)          # long rules (mirrored chart for shorts)
+    sig &= _filter_mask(bars, spec, direction)
+    if spec["sessions"]:
+        sig &= labels != ""
+    C, L = F["close"].to_numpy(float), F["low"].to_numpy(float)
+    atr_s = I.evaluate(F, {"ind": "atr", "period": int(st.get("period", tg.get("period", 14)))}, cache)
+    lookback = int(st.get("lookback", 10))
+    swing_low = pd.Series(L).rolling(lookback, min_periods=lookback).min().to_numpy()
+    out = []
+    for t in np.flatnonzero(sig):
+        entry = C[t]
+        if st["type"] == "pips":
+            stop = entry - st["value"] * PIP
+        elif st["type"] == "atr":
+            stop = entry - st["mult"] * atr_s[t]
+        else:
+            stop = swing_low[t] - st.get("buffer_pips", 1.0) * PIP
+        risk = entry - stop
+        if not np.isfinite(risk) or risk <= 0:
+            continue
+        risk_pips = risk / PIP
+        if not p.min_risk_pips <= risk_pips <= p.max_risk_pips:
+            continue
+        if tg["type"] == "rr":
+            target = entry + tg["value"] * risk
+        elif tg["type"] == "pips":
+            target = entry + tg["value"] * PIP
+        else:
+            target = entry + tg.get("mult", tg.get("value")) * atr_s[t]
+        if not np.isfinite(target):
+            continue
+        out.append({"signal_idx": int(t), "direction": direction, "order": "market", "killzone": labels[t],
+                    "entry": entry, "stop": stop, "target": target, "risk_pips": risk_pips})
+    return out
+
+
+def run_spec(bars: pd.DataFrame, spec: dict, m1: pd.DataFrame | None = None) -> pd.DataFrame:
+    spec = validate(spec)
+    p = to_params(spec)
+    labels = session_labels(bars.index, spec)
+    dirs = {"long": [1], "short": [-1], "both": [1, -1]}[spec["direction"]]
+    setups = []
+    if spec["entry"]["type"] == "smc_sweep_mss_fvg":
+        h, l, c = (bars[k].to_numpy(float) for k in ("high", "low", "close"))
+        kz = killzone_labels(bars.index, p.killzones)
+        for d in dirs:
+            mask = _filter_mask(bars, spec, d)
+            for s in find_setups(h, l, c, kz, p, d):
+                if mask[s["mss_idx"]]:
+                    s["signal_idx"] = s["mss_idx"]
+                    setups.append(s)
+    else:
+        cache = {}
+        for d in dirs:
+            setups += _condition_setups(bars, spec, p, d, labels, cache)
+    trades = pd.DataFrame(execute(setups, ExecFeed(bars, m1), len(bars), p))
+    if trades.empty:
+        return trades
+    trades["signal_time"] = bars.index[trades["signal_idx"].to_numpy()]
+    for col in ("sweep_idx", "mss_idx"):
+        if col in trades:
+            trades[col.replace("_idx", "_time")] = bars.index[trades[col].to_numpy()]
+    trades["side"] = np.where(trades["direction"] == 1, "long", "short")
+    trades["killzone"] = trades["killzone"].replace("", "all")
+    return trades
