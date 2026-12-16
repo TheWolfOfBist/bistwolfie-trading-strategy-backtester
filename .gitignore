@@ -18,3 +18,4 @@ web/data/*.gz
 netlify/lib/prompt.mjs
 .netlify/
 node_modules/
+package-lock.json

@@ -62,7 +62,18 @@ jobs:
             for = "/data/*"
             [headers.values]
               Cache-Control = "public, max-age=604800"
+
+          [[headers]]
+            for = "/*"
+            [headers.values]
+              X-Frame-Options = "DENY"
+              X-Content-Type-Options = "nosniff"
+              Referrer-Policy = "strict-origin-when-cross-origin"
+              Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+              Content-Security-Policy = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+              Cross-Origin-Opener-Policy = "same-origin"
           TOML
+          printf '{"private":true,"type":"module","dependencies":{"@netlify/blobs":"^11.1.13","@netlify/functions":"^7.0.0"}}\n' > /tmp/site/package.json
           printf 'Built by GitHub Actions from %s. Do not edit; see the main branch.\n' "$GITHUB_SHA" > /tmp/site/README.md
           cd /tmp/site
           git init -q -b site

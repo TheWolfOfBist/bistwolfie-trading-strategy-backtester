@@ -1,4 +1,5 @@
-import type { Config } from "@netlify/functions"
+import type { Config, Context } from "@netlify/functions"
+import { getStore } from "@netlify/blobs"
 import { SYSTEM_PROMPT } from "../lib/prompt.mjs"
 
 // Proxy between the browser and the Gemini API. The API key never leaves the server.
@@ -8,7 +9,33 @@ const MAX_CHARS = 60_000
 
 type Msg = { role: "user" | "assistant"; content: string }
 
-export default async (req: Request) => {
+// Daily AI quota: per visitor (salted hash of the IP, never the IP itself) and for the whole site.
+const PER_IP_DAILY = Number(Netlify.env.get("AI_PER_IP_DAILY") ?? 25)
+const SITE_DAILY = Number(Netlify.env.get("AI_SITE_DAILY") ?? 800)
+const LIMIT_MSG = "Daily AI limit reached for today. It resets at midnight UTC. / Bugünlük AI kullanım limitine ulaştın, gece yarısı (UTC) sıfırlanır."
+
+async function takeQuota(ip: string): Promise<string | null> {
+  const day = new Date().toISOString().slice(0, 10)
+  const salt = Netlify.env.get("QUOTA_SALT") ?? Netlify.env.get("GEMINI_API_KEY") ?? ""
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${day}|${salt}|${ip}`))
+  const id = [...new Uint8Array(digest)].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("")
+  const store = getStore({ name: "ai-quota", consistency: "strong" })
+  const bump = async (k: string, limit: number) => {
+    const n = Number((await store.get(k)) ?? 0)
+    if (n >= limit) return false
+    await store.set(k, String(n + 1))
+    return true
+  }
+  try {
+    if (!(await bump(`${day}/site`, SITE_DAILY))) return "The AI assistant has reached its daily limit for the whole site. Please try again tomorrow. / Sitenin günlük AI limiti doldu, yarın tekrar dene."
+    if (!(await bump(`${day}/ip/${id}`, PER_IP_DAILY))) return LIMIT_MSG
+  } catch (e) {
+    console.error("Quota store error", String(e))   // fail open: a storage hiccup should not break the chat
+  }
+  return null
+}
+
+export default async (req: Request, context: Context) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 })
   const key = Netlify.env.get("GEMINI_API_KEY")
   if (!key) return Response.json({ error: "The AI assistant is not configured yet (missing GEMINI_API_KEY)." }, { status: 503 })
@@ -24,6 +51,8 @@ export default async (req: Request) => {
       messages.reduce((n, m) => n + m.content.length, 0) > MAX_CHARS) {
     return Response.json({ error: "Conversation too long. Refresh the page to start over." }, { status: 400 })
   }
+  const blocked = await takeQuota(context.ip ?? "unknown")
+  if (blocked) return Response.json({ error: blocked }, { status: 429 })
 
   const payload = (model: string) => JSON.stringify({
     systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
