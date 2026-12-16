@@ -9,11 +9,11 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-INK, MUTED, ACCENT, GOOD, BAD, GRID = "#1f2430", "#6b7280", "#2563eb", "#059669", "#dc2626", "#e5e7eb"
+INK, MUTED, ACCENT, GOOD, BAD, GRID = "#000000", "#5c6157", "#2f7d1f", "#3a9d23", "#c2362b", "#e1e6dc"
 
 
 def _fig_html(fig, first=False):
-    fig.update_layout(template="plotly_white", font=dict(family="Inter, system-ui, sans-serif", color=INK, size=13),
+    fig.update_layout(template="plotly_white", font=dict(family="Instrument Sans, Inter, system-ui, sans-serif", color=INK, size=13),
                       margin=dict(l=50, r=20, t=40, b=40), height=380, legend=dict(orientation="h", y=1.08))
     return fig.to_html(full_html=False, include_plotlyjs="cdn" if first else False,
                        config={"displayModeBar": False})
@@ -67,7 +67,7 @@ def build_report(res: dict, bars: pd.DataFrame, path: str):
 
     # 2. random baseline
     rb = res["random_means"]
-    fig = go.Figure(go.Histogram(x=rb, nbinsx=40, marker_color="#cbd5e1", name="Random-timing expectancy"))
+    fig = go.Figure(go.Histogram(x=rb, nbinsx=40, marker_color="#c9cdc5", name="Random-timing expectancy"))
     fig.add_vline(x=s["expectancy_r"], line=dict(color=ACCENT, width=3),
                   annotation_text=f"SMC setup {s['expectancy_r']:+.3f}R", annotation_position="top")
     fig.add_vline(x=res["random_p95"], line=dict(color=MUTED, dash="dash"),
@@ -90,7 +90,7 @@ def build_report(res: dict, bars: pd.DataFrame, path: str):
         keys = res["grid_keys"]
         lab = g[keys].astype(str).apply(lambda r: " · ".join(f"{k.split('.')[-1]}={v}" for k, v in r.items()), axis=1)
         fig = go.Figure()
-        fig.add_trace(go.Bar(x=lab, y=g["is_expectancy"], name="In-sample", marker_color="#94a3b8"))
+        fig.add_trace(go.Bar(x=lab, y=g["is_expectancy"], name="In-sample", marker_color="#c9cdc5"))
         fig.add_trace(go.Bar(x=lab, y=g["oos_expectancy"], name="Out-of-sample", marker_color=ACCENT))
         fig.add_hline(y=0, line=dict(color=MUTED, dash="dot"))
         fig.update_layout(title="Nearby parameter variations: in-sample vs out-of-sample expectancy (R)",
@@ -122,11 +122,11 @@ def build_report(res: dict, bars: pd.DataFrame, path: str):
     fig = make_subplots(rows=1, cols=2, subplot_titles=(f"100 simulated years at {res['prop']['risk']}% risk/trade (% of account)",
                                                         "Worst drawdown within one year (%)"))
     for path_ in mc["equity_samples"]:
-        fig.add_trace(go.Scatter(y=path_, mode="lines", line=dict(width=1, color="rgba(37,99,235,0.18)"),
+        fig.add_trace(go.Scatter(y=path_, mode="lines", line=dict(width=1, color="rgba(47,125,31,0.2)"),
                                  showlegend=False), row=1, col=1)
     fig.add_hline(y=res["prop"]["target"], line=dict(color=GOOD, dash="dash"), row=1, col=1)
     fig.add_hline(y=-res["prop"]["max_loss"], line=dict(color=BAD, dash="dash"), row=1, col=1)
-    fig.add_trace(go.Histogram(x=mc["max_dd_samples"], nbinsx=50, marker_color="#94a3b8", showlegend=False),
+    fig.add_trace(go.Histogram(x=mc["max_dd_samples"], nbinsx=50, marker_color="#9fe870", showlegend=False),
                   row=1, col=2)
     sections.append(("Prop-firm reality check", _fig_html(fig),
                      f"Trades are resampled into {len(mc['max_dd_samples']):,} simulated years of ~{res['prop']['horizon']} trades. "
@@ -155,12 +155,12 @@ def build_report(res: dict, bars: pd.DataFrame, path: str):
     doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>{html.escape(res['label'])} · ICT/SMC/Price Action Strategies Backtester</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-body{{font-family:Inter,system-ui,-apple-system,sans-serif;color:{INK};background:#fafafa;margin:0}}
+body{{font-family:"Instrument Sans",Inter,system-ui,-apple-system,sans-serif;color:{INK};background:#fafafa;margin:0}}
 main{{max-width:1080px;margin:0 auto;padding:40px 24px 80px}}
 h1{{font-size:30px;margin:0 0 6px}} h2{{font-size:20px;margin:44px 0 6px}} h3{{font-size:15px;margin:22px 0 8px}}
 .sub{{color:{MUTED};margin:0 0 24px}} .note{{color:{MUTED};font-size:14px;max-width:820px}}
 .verdict{{padding:18px 20px;border-radius:10px;border-left:5px solid;margin:22px 0;line-height:1.5}}
-.good{{background:#ecfdf5;border-color:{GOOD}}} .bad{{background:#fef2f2;border-color:{BAD}}}
+.good{{background:#eaf9df;border-color:{GOOD}}} .bad{{background:#f4f4f2;border-color:#000}}
 .cards{{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}}
 .card{{background:#fff;border:1px solid {GRID};border-radius:10px;padding:14px 16px}}
 .card .k{{font-size:12px;color:{MUTED};text-transform:uppercase;letter-spacing:.04em}} .card .v{{font-size:22px;font-weight:600;margin-top:4px}}
@@ -211,11 +211,11 @@ def _trade_chart(bars, tr):
     z = min(int(tr["exit_idx"]) + 15, len(bars) - 1)
     w = bars.iloc[a:z + 1]
     fig = go.Figure(go.Candlestick(x=w.index, open=w["open"], high=w["high"], low=w["low"], close=w["close"],
-                                   increasing_line_color="#16a34a", decreasing_line_color="#475569", showlegend=False))
+                                   increasing_line_color="#3a9d23", decreasing_line_color="#000000", showlegend=False))
     if has("fvg_idx"):
         f0 = bars.index[int(tr["fvg_idx"]) - 2]
         fig.add_shape(type="rect", x0=f0, x1=tr["exit_time"], y0=tr["fvg_bottom"], y1=tr["fvg_top"],
-                      fillcolor="rgba(37,99,235,0.12)", line_width=0)
+                      fillcolor="rgba(159,232,112,0.35)", line_width=0)
     if has("swept_level"):
         fig.add_shape(type="line", x0=w.index[0], x1=tr["sweep_time"], y0=tr["swept_level"], y1=tr["swept_level"],
                       line=dict(color=MUTED, dash="dot"))

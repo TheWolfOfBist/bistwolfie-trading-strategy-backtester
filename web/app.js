@@ -32,7 +32,7 @@ const call = (cmd, payload) => new Promise((resolve, reject) => {
 
 function setStatus({ key, state, text }) {
   const el = $(key === "engine" ? "st-engine" : "st-data");
-  el.className = "pill " + state;
+  el.className = "chip " + state;
   el.querySelector("span").textContent = text;
 }
 
@@ -95,7 +95,7 @@ async function send(message) {
     if (t.prose) addMsg("bot", t.prose);
     if (t.spec) {
       setSpec(t.spec, t.rules);
-      addMsg("note", "The rules are on the right. If they match your idea, press Run backtest. Otherwise just tell me what to change.");
+      addMsg("note", "Your rules are on the right. If they match your idea, press Run backtest. If not, tell me what to change.");
     }
     if (t.error) addMsg("err", "I could not turn this into valid rules yet: " + t.error);
   } catch (e) {
@@ -115,13 +115,13 @@ function setSpec(s, rules) {
   $("json").textContent = JSON.stringify(s, null, 2);
   $("json-box").hidden = false;
   $("run").disabled = false;
-  $("run").textContent = "▶ Run backtest";
+  $("run").textContent = "Run backtest";
 }
 
 // ---------------------------------------------------------------- backtest
 function showProgress(text) {
   $("progress").hidden = false;
-  $("progress").textContent = "⏳ " + text.replace(/^\[[^\]]*\]\s*/, "");
+  $("progress").textContent = "Working: " + text.replace(/^\[[^\]]*\]\s*/, "");
 }
 
 const pct = (x) => (100 * x).toFixed(1) + "%";
@@ -139,27 +139,31 @@ async function runBacktest() {
   try {
     const r = await call("run", { spec });
     const s = r.summary, b = r.bootstrap, oos = r.oos || {};
-    $("progress").textContent = `✓ Finished in ${((performance.now() - t0) / 1000).toFixed(0)} s`;
+    $("progress").textContent = `Finished in ${((performance.now() - t0) / 1000).toFixed(0)} seconds`;
     $("result").innerHTML = `
-      <div class="verdict ${r.verdict}"><b>${r.verdict === "good" ? "Edge detected" : "No reliable edge"}</b><br>${esc(r.verdict_text)}</div>
+      <div class="verdict ${r.verdict}">
+        <h3>${r.verdict === "good" ? "Edge detected" : "No reliable edge"}</h3>
+        <p>${esc(r.verdict_text)}</p>
+      </div>
+      <div class="big"><b class="${s.expectancy_r < 0 ? "neg" : ""}">${R(s.expectancy_r)}</b><span>average result per trade, after costs</span></div>
       <div class="kpis">
         <div class="kpi"><div class="k">Trades</div><div class="v">${s.trades.toLocaleString()}</div></div>
         <div class="kpi"><div class="k">Win rate</div><div class="v">${pct(s.win_rate)}</div></div>
-        <div class="kpi"><div class="k">Expectancy (after costs)</div><div class="v">${R(s.expectancy_r)}</div></div>
-        <div class="kpi"><div class="k">95% confidence</div><div class="v">${R(b.ci_low)} … ${R(b.ci_high)}</div></div>
-        <div class="kpi"><div class="k">vs random entries</div><div class="v">${ord(r.random_percentile)} pct</div></div>
-        <div class="kpi"><div class="k">Out-of-sample 2021+</div><div class="v">${oos.trades ? R(oos.expectancy_r) : "–"}</div></div>
+        <div class="kpi"><div class="k">95% confidence range</div><div class="v">${R(b.ci_low)} to ${R(b.ci_high)}</div></div>
+        <div class="kpi"><div class="k">Against random entries</div><div class="v">${ord(r.random_percentile)} percentile</div></div>
+        <div class="kpi"><div class="k">2021 onwards (out-of-sample)</div><div class="v">${oos.trades ? R(oos.expectancy_r) : "–"}</div></div>
         <div class="kpi"><div class="k">Profit factor</div><div class="v">${s.profit_factor === null ? "∞" : s.profit_factor.toFixed(2)}</div></div>
-        <div class="kpi"><div class="k">Prop pass (1% risk)</div><div class="v">${pct(r.prop_pass)}</div></div>
+        <div class="kpi"><div class="k">Prop challenge pass rate</div><div class="v">${pct(r.prop_pass)}</div></div>
+        <div class="kpi"><div class="k">Worst drawdown</div><div class="v">${s.max_drawdown_r.toFixed(1)}R</div></div>
       </div>`;
     $("report").srcdoc = r.report_html;
     const url = URL.createObjectURL(new Blob([r.report_html], { type: "text/html" }));
     $("download").href = url; $("download").download = r.report_name;
     $("report-wrap").hidden = false;
   } catch (e) {
-    $("progress").textContent = "❌ " + e.message;
+    $("progress").textContent = "The test stopped: " + e.message;
   } finally {
-    $("run").disabled = false; $("run").textContent = "▶ Run again";
+    $("run").disabled = false; $("run").textContent = "Run again";
   }
 }
 
