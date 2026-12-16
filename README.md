@@ -97,8 +97,29 @@ entry) was positive in-sample or out-of-sample.
 profitable (best: +0.088R with 3R targets). On 2021+ data all six were negative, as were all 18 variations.
 Choosing parameters on in-sample results alone would have produced a "profitable" strategy that does not exist.
 
-These results apply to these formalisations on EURUSD. They do not show that discretionary ICT trading cannot work;
-they show that these mechanical versions do not beat chance.
+### 3. Same rules on gold and the Nasdaq 100
+
+The baseline rules were run unchanged on XAUUSD and NAS100, the first time they touched either market. Only the
+units and costs follow the market ([`smc_lab/instruments.py`](smc_lab/instruments.py)): 1 pip = $0.10 on gold with
+a 3-pip ($0.30) cost per trade, 1 index point on the Nasdaq with a 1.5-point cost, and wider stop-size limits.
+
+| Metric | EURUSD | XAUUSD | NAS100 |
+|---|---|---|---|
+| Trades | 1,981 | 2,159 | 1,805 |
+| Win rate | 35.4% | 34.7% | 33.3% |
+| Expectancy after costs | −0.105R | **−0.112R** (CI −0.170 to −0.054) | **−0.109R** (CI −0.174 to −0.044) |
+| Percentile vs random-timing baseline | 55th | 60th | 20th |
+| 2015–2020 → 2021+ (out-of-sample) | −0.109R → −0.102R | −0.148R → −0.082R | −0.068R → −0.134R |
+| Profitable years | 2 of 12 | 2 of 12 | 4 of 12 |
+| Prop challenge pass rate (1% risk) | 28.6% | 28.2% | 30.1% |
+
+**The result replicates across three very different markets.** Every confidence interval sits entirely below
+zero, and on each market random entries with the same risk, sessions and costs do about as well (on the Nasdaq
+they do better: the setup sits at the 20th percentile). The best in-sample parameter variation did not turn
+positive out-of-sample on either new market (gold −0.108R, Nasdaq −0.023R).
+
+These results apply to these formalisations. They do not show that discretionary ICT trading cannot work;
+they show that these mechanical versions do not beat chance on EURUSD, gold or the Nasdaq 100.
 
 ## Why the results can be trusted
 
