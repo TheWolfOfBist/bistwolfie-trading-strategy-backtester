@@ -104,9 +104,17 @@ they show that these mechanical versions do not beat chance.
 - **Null-model validation.** On synthetic random-walk data with realistic London/NY volatility, gross expectancy is
   statistically zero: −0.025R ± 0.017R over 5,780 trades for the baseline model. Tests repeat this check for
   several other strategy types.
-- **The AI layer never writes code.** In the planned web app, a chat model only fills in the JSON specification.
+- **The AI layer never writes code.** In the web app, a chat model only fills in the JSON specification.
   `validate()` lists every problem in one message and `describe()` turns the spec into plain English for the user to
   confirm. The tested engine does the rest.
+
+## Web app
+
+[`app.py`](app.py) is a Gradio app: describe a strategy in Turkish or English, the assistant
+([`smc_lab/assistant.py`](smc_lab/assistant.py), Gemini API) turns it into a spec, invalid specs are sent back to the
+model with the validator's error list for repair, the user confirms the plain-English rules, and the full study runs on
+the server. It deploys as a Hugging Face Docker Space ([`Dockerfile`](Dockerfile)); the market data is downloaded at
+build time. Run it locally with `pip install -r requirements-app.txt` and `GEMINI_API_KEY=... python app.py`.
 
 ## Quick start
 
@@ -134,10 +142,12 @@ smc_lab/
   report.py      interactive HTML report
   study.py       research pipeline
   data.py        download, timezone conversion (EST → New York with DST), resampling, synthetic data
+  assistant.py   chat layer: system prompt from the block reference, spec extraction, validation-error repair loop
 docs/            building-block reference
 strategies/      example strategies
 tests/           look-ahead, symmetry, cost, null-model and definition tests
 run.py           command line entry point
+app.py           web app (Gradio), Dockerfile for Hugging Face Spaces
 ```
 
 ## Limitations

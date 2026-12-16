@@ -262,20 +262,20 @@ def describe(spec: dict) -> list[str]:
     e = s["entry"]
     if e["type"] == "ict_sequence":
         liq = e["liquidity"]
-        out.append("1) Liquidity: price trades below " + _LIQ[liq["type"]].format(s=liq.get("session", "london")) +
+        out.append("Step 1 – liquidity: price trades below " + _LIQ[liq["type"]].format(s=liq.get("session", "london")) +
                    (" (shorts: above the matching high)" if s["direction"] != "long" else "") + ".")
         c = e["confirmation"]
         if c["type"] == "mss":
-            out.append(f"2) Confirmation: a candle closes above the last swing high (MSS) within {c['within_bars'] * 5} min.")
+            out.append(f"Step 2 – confirmation: a candle closes above the last swing high (MSS) within {c['within_bars'] * 5} min.")
         else:
-            out.append(f"2) Confirmation: a displacement candle (body ≥ {c.get('atr_mult', 1.5)}× ATR) closes above the "
+            out.append(f"Step 2 – confirmation: a displacement candle (body ≥ {c.get('atr_mult', 1.5)}× ATR) closes above the "
                        f"sweep candle within {c['within_bars'] * 5} min.")
         z = e["zone"]
         where = {"fvg": "the fair value gap", "order_block": "the order block (last down-close candle)",
                  "ote": "the OTE zone (62–79% retracement)"}[z["type"]]
         how = ("the middle" if z["type"] != "ote" else "70.5%") if z.get("entry", "ce") == "ce" else \
               ("the first touch" if z["type"] != "ote" else "62%")
-        out.append(f"3) Entry: limit order at {how} of {where} formed by the move.")
+        out.append(f"Step 3 – entry: limit order at {how} of {where} formed by the move.")
         out.append(f"Stop: {e['stop_buffer_pips']} pip beyond the sweep extreme.")
     else:
         for side_ in ("long", "short"):
