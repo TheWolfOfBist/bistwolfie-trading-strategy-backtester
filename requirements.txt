@@ -2,5 +2,5 @@ pandas>=2.0
 numpy>=1.24
 plotly>=5.0
 pyarrow>=12
-histdata>=1.2
+histdata>=1.1
 pytest>=7
