@@ -2,7 +2,7 @@ import type { Config } from "@netlify/functions"
 import { SYSTEM_PROMPT } from "../lib/prompt.mjs"
 
 // Proxy between the browser and the Gemini API. The API key never leaves the server.
-const DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-3.5-flash", "gemini-2.5-flash-lite"]
+const DEFAULT_MODELS = ["gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]
 const MAX_MESSAGES = 40
 const MAX_CHARS = 60_000
 
@@ -31,8 +31,8 @@ export default async (req: Request) => {
     generationConfig: {
       temperature: 0.3,
       maxOutputTokens: 2048,
-      // long "thinking" makes replies slow; this task needs little of it
-      ...(model.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      // long "thinking" makes replies slow (Gemini 3 defaults to high); this task needs little of it
+      thinkingConfig: { thinkingLevel: model.includes("flash-lite") ? "minimal" : "low" },
     },
   })
   const env = Netlify.env.get("GEMINI_MODEL")
@@ -41,7 +41,7 @@ export default async (req: Request) => {
   const tried: string[] = []          // short, secret-free status per model, returned on failure
   const started = Date.now()
   for (const model of models) {
-    const left = Math.min(14_000, 25_000 - (Date.now() - started))   // stay inside the platform's request limit
+    const left = Math.min(12_000, 25_000 - (Date.now() - started))   // stay inside the platform's request limit
     if (left < 3_000) break
     const t0 = Date.now()
     let r: Response

@@ -17,7 +17,7 @@ from .spec import SpecError, describe, validate
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_REPAIRS = 2
-DEFAULT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-2.5-flash"]
+DEFAULT_MODELS = ["gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]
 FENCE = re.compile(r"```strategy\s*(\{.*?\})\s*```", re.S)
 
 RULES = """You are the strategy assistant of the ICT / SMC / Price Action Strategies Backtester.
