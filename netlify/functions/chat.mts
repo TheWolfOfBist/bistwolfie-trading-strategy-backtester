@@ -2,7 +2,7 @@ import type { Config } from "@netlify/functions"
 import { SYSTEM_PROMPT } from "../lib/prompt.mjs"
 
 // Proxy between the browser and the Gemini API. The API key never leaves the server.
-const DEFAULT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-2.5-flash"]
+const DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-3.5-flash", "gemini-2.5-flash-lite"]
 const MAX_MESSAGES = 40
 const MAX_CHARS = 60_000
 
@@ -25,31 +25,39 @@ export default async (req: Request) => {
     return Response.json({ error: "Conversation too long. Refresh the page to start over." }, { status: 400 })
   }
 
-  const body = JSON.stringify({
+  const payload = (model: string) => JSON.stringify({
     systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
     contents: messages.map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content }] })),
-    generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
+    generationConfig: {
+      temperature: 0.3,
+      maxOutputTokens: 2048,
+      // long "thinking" makes replies slow; this task needs little of it
+      ...(model.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+    },
   })
   const env = Netlify.env.get("GEMINI_MODEL")
   const models = env ? [env] : DEFAULT_MODELS
   let lastError = ""
   const started = Date.now()
   for (const model of models) {
-    const left = 24_000 - (Date.now() - started)          // stay inside the platform's request limit
+    const left = Math.min(14_000, 25_000 - (Date.now() - started))   // stay inside the platform's request limit
     if (left < 3_000) break
+    const t0 = Date.now()
     let r: Response
     try {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": key },
-        body,
+        body: payload(model),
         signal: AbortSignal.timeout(left),
       })
     } catch (e) {
-      lastError = `${model}: ${e instanceof Error ? e.name : "network error"}`
+      lastError = `${model}: ${e instanceof Error ? e.name : "network error"} after ${Date.now() - t0} ms`
+      console.error("Gemini error", lastError)
       continue
     }
     if (r.ok) {
+      console.log(`Gemini ok: ${model} in ${Date.now() - t0} ms`)
       const data = await r.json()
       const text = (data.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("")
       return Response.json({ text, model })
