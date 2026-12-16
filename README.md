@@ -108,20 +108,36 @@ they show that these mechanical versions do not beat chance.
   `validate()` lists every problem in one message and `describe()` turns the spec into plain English for the user to
   confirm. The tested engine does the rest.
 
-## Web app
+## Web app: the whole engine runs in the browser
 
-[`app.py`](app.py) is a Gradio app: describe a strategy in Turkish or English, the assistant
-([`smc_lab/assistant.py`](smc_lab/assistant.py), Gemini API) turns it into a spec, invalid specs are sent back to the
-model with the validator's error list for repair, the user confirms the plain-English rules, and the full study runs on
-the server. It deploys as a Hugging Face Docker Space ([`Dockerfile`](Dockerfile)); the market data is downloaded at
-build time. Run it locally with `pip install -r requirements-app.txt` and `GEMINI_API_KEY=... python app.py`.
+The site has no backtest server. The Python engine runs **inside the visitor's browser** with
+[Pyodide](https://pyodide.org) (Python compiled to WebAssembly), in a web worker so the page never freezes:
+
+```
+browser ── chat ──► Netlify function (/api/chat) ──► Gemini API      key stays on the server
+   │
+   └─ web worker: Pyodide + numpy + pandas + this repo's smc_lab package
+        ├─ downloads 12 years of EURUSD 1-minute candles (~8–12 MB, lossless custom format, cached)
+        ├─ validates the AI's strategy spec and describes it in plain English
+        └─ runs the full study and renders the report locally
+```
+
+- [`web/`](web): static front end (`index.html`, `app.js`, `worker.js`).
+- [`netlify/functions/chat.mts`](netlify/functions/chat.mts): a small proxy that holds the Gemini API key.
+- [`smc_lab/assistant.py`](smc_lab/assistant.py): the system prompt (generated from the building-block reference)
+  and the repair loop. Invalid specs go back to the model with the validator's error list, at most twice.
+- [`smc_lab/webdata.py`](smc_lab/webdata.py): packs 1-minute bars as gzip-compressed integer differences in pipettes,
+  about 2 bytes per value, decoded with numpy in a fraction of a second.
+- [`tools/build_web.py`](tools/build_web.py): Netlify build step that downloads the data, packs it, and copies the engine.
+
+Hosting cost: zero (Netlify free tier, Gemini API free tier). Compute happens on the visitor's machine.
 
 ## Quick start
 
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m pytest                                        # 31 integrity tests
+python -m pytest                                        # 36 integrity tests
 python run.py demo                                      # baseline pipeline on random-walk data (~20 s)
 python run.py download                                  # EURUSD 1-minute data from HistData.com (2015 → last full month)
 python run.py describe strategies/silver_bullet.json    # rules in plain English
@@ -143,11 +159,15 @@ smc_lab/
   study.py       research pipeline
   data.py        download, timezone conversion (EST → New York with DST), resampling, synthetic data
   assistant.py   chat layer: system prompt from the block reference, spec extraction, validation-error repair loop
+  webdata.py     compact lossless 1-minute data format for the browser
+  web_runner.py  JSON interface used by the browser worker
 docs/            building-block reference
 strategies/      example strategies
-tests/           look-ahead, symmetry, cost, null-model and definition tests
+tests/           look-ahead, symmetry, cost, null-model, definition and web-format tests
 run.py           command line entry point
-app.py           web app (Gradio), Dockerfile for Hugging Face Spaces
+web/             browser front end (Pyodide worker, chat UI)
+netlify/         serverless chat proxy for the Gemini API
+tools/           build step for the web app
 ```
 
 ## Limitations

@@ -16,13 +16,16 @@ from .spec import describe, validate
 from .stats import bootstrap_ci, prop_monte_carlo, random_baseline, summary, walk_forward_grid
 
 
-def default_grid(spec) -> dict:
-    """Robustness grid: nearby variations of the strategy's own key numbers."""
+def default_grid(spec, compact=False) -> dict:
+    """Robustness grid: nearby variations of the strategy's own key numbers.
+
+    compact=True keeps it small (used in the browser, where Python runs slower)."""
     if "robustness_grid" in spec:
         return spec["robustness_grid"]
     g = {}
     if spec["entry"]["type"] == "ict_sequence":
-        g["entry.swing_n"] = [2, 3, 5]
+        if not compact:
+            g["entry.swing_n"] = [2, 3, 5]
         g["entry.zone.entry"] = ["ce", "edge"]
     else:
         st = spec["stop"]
@@ -41,7 +44,7 @@ def slugify(name: str) -> str:
 
 
 def run_study(bars: pd.DataFrame, spec: dict, out_dir="reports", cfg: StudyConfig = StudyConfig(),
-              m1: pd.DataFrame | None = None, label_suffix="", progress=None, write_files=True):
+              m1: pd.DataFrame | None = None, label_suffix="", progress=None, write_files=True, compact_grid=False):
     spec = validate(spec)
     os.makedirs(out_dir, exist_ok=True)
     t0 = time.time()
@@ -70,7 +73,7 @@ def run_study(bars: pd.DataFrame, spec: dict, out_dir="reports", cfg: StudyConfi
                            n_sims=cfg.n_random_sims, seed=cfg.seed, m1=m1)
     log(f"random baseline: mean {rand.mean():+.3f}R, 95th pct {np.quantile(rand, .95):+.3f}R")
 
-    grid_spec = default_grid(spec)
+    grid_spec = default_grid(spec, compact=compact_grid)
     grid, best = walk_forward_grid(bars, spec, grid_spec, cfg.in_sample_end, run_fn)
     if best:
         log(f"walk-forward best IS {best['is_expectancy']:+.3f}R -> OOS {best['oos_expectancy']:+.3f}R")

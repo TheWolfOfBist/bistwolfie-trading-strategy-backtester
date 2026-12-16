@@ -1,9 +1,0 @@
-.git
-.venv
-data/raw
-data/*.parquet
-reports/*.html
-__pycache__
-.pytest_cache
-CLAUDE.md
-NASIL_CALISTIRILIR.md

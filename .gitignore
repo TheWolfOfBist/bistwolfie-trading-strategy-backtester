@@ -10,3 +10,10 @@ __pycache__/
 # local notes, not part of the project
 CLAUDE.md
 NASIL_CALISTIRILIR.md
+
+# generated at build time (tools/build_web.py)
+web/py/
+web/data/*.gz
+netlify/lib/prompt.mjs
+.netlify/
+node_modules/
