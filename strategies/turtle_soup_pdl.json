@@ -1,0 +1,10 @@
+{
+  "name": "Turtle soup: previous-day low sweep in discount",
+  "direction": "both",
+  "sessions": ["london", "ny_am"],
+  "entry": {"type": "conditions",
+            "long": [{"left": {"ind": "sweep", "of": "prev_day"}, "op": ">", "right": 0},
+                     {"left": {"ind": "range_pos"}, "op": "<", "right": 0.5}]},
+  "stop": {"type": "swing", "lookback": 6},
+  "target": {"type": "rr", "value": 2.0}
+}

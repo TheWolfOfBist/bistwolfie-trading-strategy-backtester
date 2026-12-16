@@ -1,0 +1,10 @@
+{
+  "name": "ICT Silver Bullet (NY AM)",
+  "direction": "both",
+  "sessions": ["silver_bullet_am"],
+  "entry": {"type": "ict_sequence", "swing_n": 3,
+            "liquidity": {"type": "swing"},
+            "confirmation": {"type": "mss", "within_bars": 12},
+            "zone": {"type": "fvg", "entry": "edge", "min_fvg_pips": 1.0}},
+  "target": {"type": "rr", "value": 2.0}
+}

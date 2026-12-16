@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-_TF = {"15min": "15min", "1h": "1h", "4h": "4h", "1D": "1D"}
+_TF = {"15min": "15min", "1h": "1h", "4h": "4h", "1D": "1D", "1W": "7D"}
 _ANCHOR = pd.Timedelta(hours=7)   # 17:00 NY + 7h = midnight -> daily/4h candles start at 17:00 NY
 
 
@@ -27,7 +27,10 @@ def _wall(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
 def htf_bars(df: pd.DataFrame, tf: str) -> pd.DataFrame:
     """Higher-timeframe candles indexed by their wall-clock START time."""
     wall = _wall(df.index)
-    if tf in ("1D", "4h"):
+    if tf == "1W":   # trading week: Sunday 17:00 NY -> Friday close
+        day = (wall + _ANCHOR).floor("1D")
+        key = day - pd.to_timedelta(day.weekday, unit="D") - _ANCHOR
+    elif tf in ("1D", "4h"):
         key = (wall + _ANCHOR).floor(_TF[tf]) - _ANCHOR
     else:
         key = wall.floor(_TF[tf])
@@ -36,11 +39,16 @@ def htf_bars(df: pd.DataFrame, tf: str) -> pd.DataFrame:
                          "low": g["low"].min(), "close": g["close"].last()})
 
 
+def closed_pos(closes: pd.DatetimeIndex, base_index: pd.DatetimeIndex, base_step: pd.Timedelta) -> np.ndarray:
+    """For each base bar, the position of the last period whose (wall-clock) close is <= the bar's close; -1 if none."""
+    base_close = _wall(base_index) + base_step
+    return np.searchsorted(closes.as_unit("ns").asi8, base_close.as_unit("ns").asi8, side="right") - 1
+
+
 def to_base(htf_series: pd.Series, tf: str, base_index: pd.DatetimeIndex, base_step: pd.Timedelta) -> np.ndarray:
     """Map HTF values onto base bars: value of the last HTF candle that closed at or before each base bar's close."""
     closes = htf_series.index + pd.Timedelta(_TF[tf])          # wall-clock close of each HTF candle
-    base_close = _wall(base_index) + base_step
-    pos = np.searchsorted(closes.as_unit("ns").asi8, base_close.as_unit("ns").asi8, side="right") - 1
+    pos = closed_pos(closes, base_index, base_step)
     out = np.full(len(base_index), np.nan)
     ok = pos >= 0
     out[ok] = htf_series.to_numpy(float)[pos[ok]]
@@ -91,7 +99,10 @@ def evaluate(df: pd.DataFrame, ind, cache: dict) -> np.ndarray:
     """Return the indicator as a numpy array aligned to df (base timeframe)."""
     if not isinstance(ind, dict):
         return np.full(len(df), float(ind))
-    key = (id(df), tuple(sorted(ind.items())))
+    from . import ict
+    if ind["ind"] in ict.FEATURES:
+        return ict.feature(df, ind, cache)
+    key = (id(df), tuple(sorted((k, str(v)) for k, v in ind.items())))
     if key in cache:
         return cache[key]
     step = base_step(df)

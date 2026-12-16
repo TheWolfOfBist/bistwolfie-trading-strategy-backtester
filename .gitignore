@@ -6,3 +6,7 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
+
+# local notes, not part of the project
+CLAUDE.md
+NASIL_CALISTIRILIR.md

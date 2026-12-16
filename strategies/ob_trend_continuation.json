@@ -1,0 +1,11 @@
+{
+  "name": "Order block retest in a bullish structure",
+  "direction": "both",
+  "sessions": ["london", "ny_am"],
+  "entry": {"type": "conditions",
+            "long": [{"left": {"ind": "trend"}, "op": ">", "right": 0},
+                     {"left": {"ind": "ob_tap"}, "op": ">", "right": 0},
+                     {"left": {"ind": "range_pos"}, "op": "<", "right": 0.5}]},
+  "stop": {"type": "swing", "lookback": 12},
+  "target": {"type": "rr", "value": 2.0}
+}

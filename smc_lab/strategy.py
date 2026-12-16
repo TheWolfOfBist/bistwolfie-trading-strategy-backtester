@@ -127,7 +127,7 @@ class ExecFeed:
         self.views = {1: (self.h, self.l, self.c), -1: (-self.l, -self.h, -self.c)}
 
 
-PRICE_KEYS = ("entry", "stop", "target", "fvg_bottom", "fvg_top", "swept_level")
+PRICE_KEYS = ("entry", "stop", "target", "fvg_bottom", "fvg_top", "zone_bottom", "zone_top", "swept_level")
 
 
 def execute(setups, feed: ExecFeed, n_sig: int, p: Params):

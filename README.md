@@ -1,101 +1,124 @@
-# SMC Edge Lab
+# ICT / SMC / Price Action Strategies Backtester
 
-**Does the ICT "Liquidity Sweep → Market Structure Shift → Fair Value Gap" model actually have an edge on EURUSD?**
+A research engine that turns discretionary ICT, Smart Money Concepts and price-action setups into explicit rules
+and asks one question: **does the setup beat random entries after costs?**
 
-Smart Money Concepts (SMC/ICT) are among the most popular retail trading methods, but they are taught with
-screenshots, not statistics. This project turns the model into explicit, reproducible rules and tests it on
-10+ years of 1-minute EURUSD data. The research design is built to resist the usual ways backtests fool their authors.
+ICT and SMC are among the most popular retail trading methods, but they are mostly taught with hand-picked chart
+screenshots. This project tests them on 12 years of 1-minute EURUSD data with the checks a quantitative
+researcher would use: confidence intervals, a random-entry baseline, walk-forward validation and Monte Carlo
+drawdown analysis.
 
-## Research design
+## What it can test
+
+Strategies are plain JSON files built from tested blocks ([full reference](docs/BUILDING_BLOCKS.md)):
+
+| Group | Blocks |
+|---|---|
+| Liquidity | swing highs/lows, equal highs/lows, previous day / week high-low, Asia range, session highs/lows, sweeps (turtle soup) |
+| Market structure | BOS, CHoCH / MSS, trend state, premium / discount (dealing range) |
+| PD arrays | fair value gaps, inversion FVGs, order blocks, breaker blocks, OTE (62–79%) |
+| Price action | engulfing, pin bar, inside bar, displacement candles |
+| Time | London, NY AM / lunch / PM, Asia, Silver Bullet windows, weekdays |
+| Context | higher-timeframe bias (previous daily/4h candle or EMA), midnight open |
+| Risk | structure, swing, ATR or fixed stops; R-multiple, pip, ATR or opposite-liquidity targets |
+
+Two ways to combine them:
+
+- **`ict_sequence`**: liquidity sweep → confirmation (MSS or displacement) → limit order in the entry zone
+  (FVG, order block or OTE), stop beyond the sweep.
+- **`conditions`**: enter at a candle close when all rules are true, e.g. *bullish structure + order-block tap +
+  price in discount*.
+
+Rules are written once for longs. Shorts run the same rules on the price chart turned upside down, so the two sides
+can never drift apart (a test checks this).
+
+## How a strategy is judged
 
 | Question | Method |
 |---|---|
 | Is expectancy really above zero? | Bootstrap 95% confidence interval and one-sided p-value on per-trade R |
-| Does the *setup* matter, or just the risk/reward? | **Random-timing baseline**: 300 simulations that keep the same number of trades, session, side mix, stop size, R:R, costs and execution model, but enter at random times |
-| Are the parameters curve-fitted? | **Walk-forward split**: 18 parameter sets are ranked on 2015–2020 only and then judged on 2021+ |
-| Is it stable? | Year-by-year and session/side breakdowns |
+| Does the *setup* matter, or just the risk/reward? | **Random-timing baseline**: 300 simulations with the same number of trades, sessions, side mix, stop and target distances, costs and execution model, but random entry times |
+| Are the parameters curve-fitted? | **Walk-forward split**: nearby parameter variations are ranked on 2015–2020 only and judged on 2021 onwards |
+| Is it stable? | Year-by-year results, session and side breakdown |
 | Is it tradable? | Monte Carlo of one-year trade sequences: drawdown distribution and probability of passing a typical prop-firm challenge (+8% before −10%) |
 
-## Rules (long side; short is the mirror image)
+Each run produces an interactive HTML report with these charts, example trades drawn on the chart and the rules
+in plain English.
 
-1. **Sweep:** inside the London (02–05 NY) or New York AM (07–10 NY) killzone, price trades through the most recent confirmed, unswept swing low.
-2. **MSS:** within 2 hours, a candle *closes* above the most recent confirmed swing high.
-3. **FVG:** the latest bullish fair value gap between the sweep and the MSS is the entry zone.
-4. **Order:** buy limit at the gap's 50% (consequent encroachment), stop 1 pip beyond the sweep extreme, target 2R.
-5. **Management:** order expires after 1 hour; trade exits at stop, target, or an 8-hour time stop. 1 pip round-trip cost on every trade.
+## Results so far
 
-These rules are stored in [`strategies/smc_baseline.json`](strategies/smc_baseline.json) and were fixed before running on real data.
+### 1. Liquidity sweep → MSS → FVG (EURUSD, Jan 2015 – Nov 2026)
 
-## Any strategy as a JSON spec
-
-Strategies are plain JSON (see [`smc_lab/spec.py`](smc_lab/spec.py)), built from tested blocks:
-
-- **Entries:** the SMC sweep → MSS → FVG model, or any AND-combination of conditions (`>`, `<`, `crosses_above`, `crosses_below`) on close/open/high/low, EMA, SMA, RSI, ATR, N-bar highs/lows, previous-day high/low, each optionally on a higher timeframe (15m, 1h, 4h, 1D).
-- **Filters:** sessions (Asia, London, NY AM/lunch/PM, or custom hours), higher-timeframe bias (previous candle or EMA), weekdays.
-- **Stops:** structure (SMC), fixed pips, ATR multiple, recent swing. **Targets:** R-multiple, pips, ATR multiple.
-- Short rules are generated by running the long rules on the price chart turned upside down, unless written explicitly.
-
-`validate()` returns every problem in one message and `describe()` turns a spec into plain English. Together they
-are the interface for the planned AI front-end: a chat model turns a trader's description into a spec, the user
-confirms the plain-English summary, and the tested engine runs the study. The model never writes executable code.
-
-## Engineering choices that keep the backtest honest
-
-- **No look-ahead:** a swing point is only used after the bars that confirm it have closed. A test proves it: truncating the data, or injecting a huge price shock in the future, leaves every earlier trade unchanged.
-- **1-minute execution:** signals come from 5-minute bars, but fills, stops and targets are resolved on 1-minute data. This removes most of the "which came first inside the candle?" ambiguity, which turned out to bias results by about 0.03–0.1R per trade.
-- **Conservative tie-breaks:** if a stop and a target fall inside the same minute, the stop is assumed hit first. Limit orders are cancelled if price reaches the target without filling.
-- **One implementation for both sides:** shorts run through the long-side code on a price series multiplied by −1. A test checks that flipping the chart upside down turns every long into an identical short.
-- **Null-model validation:** on synthetic random-walk data (with realistic London/NY volatility), the strategy's gross expectancy across 5,780 trades is −0.025R ± 0.017R. That is statistically zero, as it must be when there is nothing to find.
-
-## Results: baseline model (EURUSD, Jan 2015 – Nov 2026)
+Rules ([`strategies/smc_baseline.json`](strategies/smc_baseline.json), fixed before the first run on real data):
+in the London (02–05 NY) or New York AM (07–10 NY) session, price trades through the most recent swing low;
+within 2 hours a candle closes above the most recent swing high; a buy limit is placed at the 50% level of the
+latest fair value gap; stop 1 pip beyond the sweep, target 2R, 1 pip cost per trade. Shorts are the mirror image.
 
 | Metric | Value |
 |---|---|
 | Trades | 1,981 |
 | Win rate | 35.4% |
 | Expectancy after costs | **−0.105R** (95% CI −0.165 to −0.045) |
-| Random-timing baseline (same risk, R:R, sessions, costs) | −0.107R on average; strategy sits at the **55th percentile** |
-| Parameter variations (18) | all negative in-sample *and* out-of-sample |
+| Random-timing baseline | −0.107R on average; the strategy sits at the **55th percentile** |
 | Profitable years | 2 of 12 |
-| Prop challenge pass rate (1% risk, +8% before −10%) | 28.6% |
+| Prop challenge pass rate (1% risk) | 28.6% |
 
-**Conclusion:** as formalised here, the sweep → MSS → FVG entry adds no information beyond random timing.
-Before costs it is a coin flip, and the 1-pip cost on a ~10-pip stop accounts for the −0.1R loss. This does not
-show that discretionary ICT trading cannot work. It shows that this mechanical version does not. The most common
-objection (no higher-timeframe bias) is tested as a separate pre-registered hypothesis in
-[`strategies/smc_daily_bias.json`](strategies/smc_daily_bias.json).
+Random entries with the same risk, targets and costs lose the same amount, so the sweep → MSS → FVG timing adds
+no measurable information. None of the nine parameter variations shown in the report (swing size × target, 50% FVG
+entry) was positive in-sample or out-of-sample.
 
-## Results: pre-registered daily-bias hypothesis
+### 2. Pre-registered hypothesis: adding a daily bias
 
-*Hypothesis, recorded before running on real data:* trading the baseline setup only in the direction of the previous
-completed daily candle (17:00 NY rollover) turns expectancy positive after costs.
+*Recorded before running it:* trading the same setup only in the direction of the previous completed daily candle
+(17:00 NY rollover) turns expectancy positive after costs
+([`strategies/smc_daily_bias.json`](strategies/smc_daily_bias.json)).
 
 | Metric | Baseline | + Daily bias |
 |---|---|---|
 | Trades | 1,981 | 1,128 |
 | Expectancy after costs | −0.105R | **−0.100R** (95% CI −0.178 to −0.021) |
 | Percentile vs random-timing baseline | 55th | 57th |
-| Out-of-sample (2021+) | — | −0.084R |
 | Profitable years | 2 of 12 | 1 of 12 |
 | Prop challenge pass rate | 28.6% | 29.6% |
 
-**Hypothesis rejected.** The filter removes 43% of trades but the remaining ones are no better than random entries.
+**Hypothesis rejected.** The filter removes 43% of trades, but the remaining ones are no better than random entries.
 
-**Overfitting caught in the act:** on 2015–2020 data, all six `swing_n=5` variations looked break-even or profitable
-(best: +0.088R with 3R targets). On 2021+ data, all six were negative. Choosing parameters by in-sample performance
-alone would have produced a "profitable" strategy that does not exist.
+**Overfitting caught in the act:** on 2015–2020 data, the six variations with 5-candle swings looked break-even or
+profitable (best: +0.088R with 3R targets). On 2021+ data all six were negative, as were all 18 variations.
+Choosing parameters on in-sample results alone would have produced a "profitable" strategy that does not exist.
+
+These results apply to these formalisations on EURUSD. They do not show that discretionary ICT trading cannot work;
+they show that these mechanical versions do not beat chance.
+
+## Why the results can be trusted
+
+- **No look-ahead.** Swing points are used only after their confirming candles close; higher-timeframe values come
+  from completed candles only. Tests cut the data at a point in time and check that every
+  earlier signal and trade stays identical, for every building block; the core model is also tested with a large
+  price shock injected in the future.
+- **1-minute execution.** Signals come from 5-minute candles, but fills, stops and targets are resolved on 1-minute
+  data. Resolving them on 5-minute candles alone biased results by about 0.06R per trade in our random-walk check.
+- **Conservative tie-breaks.** If a stop and a target fall inside the same minute, the stop counts first. Targets are
+  not counted on the fill candle. Limit orders are cancelled if price reaches the target before filling. One position
+  at a time.
+- **Null-model validation.** On synthetic random-walk data with realistic London/NY volatility, gross expectancy is
+  statistically zero: −0.025R ± 0.017R over 5,780 trades for the baseline model. Tests repeat this check for
+  several other strategy types.
+- **The AI layer never writes code.** In the planned web app, a chat model only fills in the JSON specification.
+  `validate()` lists every problem in one message and `describe()` turns the spec into plain English for the user to
+  confirm. The tested engine does the rest.
 
 ## Quick start
 
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m pytest                     # integrity tests
-python run.py demo                   # baseline pipeline on random-walk data (~20 s)
-python run.py download               # EURUSD 1-minute data from HistData.com, 2015 → last full month
-python run.py test strategies/smc_baseline.json      # full study → reports/<name>_report.html
-python run.py test strategies/*.json                 # every example strategy
-python run.py describe strategies/smc_daily_bias.json  # plain-English rules
+python -m pytest                                        # 31 integrity tests
+python run.py demo                                      # baseline pipeline on random-walk data (~20 s)
+python run.py download                                  # EURUSD 1-minute data from HistData.com (2015 → last full month)
+python run.py describe strategies/silver_bullet.json    # rules in plain English
+python run.py test strategies/silver_bullet.json        # full study → reports/<name>_report.html
+python run.py test strategies/*.json                    # every example strategy
 ```
 
 ## Project layout
@@ -103,22 +126,25 @@ python run.py describe strategies/smc_daily_bias.json  # plain-English rules
 ```
 smc_lab/
   spec.py        strategy JSON format: validation, defaults, plain-English description
-  engine.py      runs a spec using the building blocks below
-  indicators.py  EMA/SMA/RSI/ATR, higher-timeframe candles (17:00 NY rollover), all look-ahead free
-  config.py      study settings and SMC parameters
-  data.py        download, timezone conversion (EST → New York with DST), resampling, synthetic data
-  structure.py   swing points, fair value gaps, killzones
-  strategy.py    SMC setup detection + 1-minute execution engine
+  engine.py      runs a strategy spec
+  ict.py         ICT / SMC / price-action blocks: liquidity, structure, PD arrays, patterns, sweep sequences
+  indicators.py  higher-timeframe candles (17:00 NY rollover), EMA/SMA/RSI/ATR
+  strategy.py    1-minute execution engine (limit and market orders, first-touch exits)
   stats.py       bootstrap, random baseline, walk-forward grid, prop-firm Monte Carlo
   report.py      interactive HTML report
-  study.py       pipeline
-strategies/      example strategy specs (baseline, pre-registered daily-bias test, EMA/RSI)
-tests/           look-ahead, symmetry, cost, null-model and spec tests (14)
+  study.py       research pipeline
+  data.py        download, timezone conversion (EST → New York with DST), resampling, synthetic data
+docs/            building-block reference
+strategies/      example strategies
+tests/           look-ahead, symmetry, cost, null-model and definition tests
 run.py           command line entry point
 ```
 
 ## Limitations
 
-HistData quotes are bid-only, so spread is modelled as a flat cost. Results apply to one formalisation of the
-model. Discretionary traders apply it differently, and other definitions can be tested by writing a new spec.
+- EURUSD only for now. HistData quotes are bid-only, so spread is modelled as a flat cost per trade.
+- Spot FX has no centralised volume, so order-flow concepts (delta, footprint, volume profile) are out of scope.
+- ICT concepts are defined in more than one way by different traders. Each block documents the exact definition
+  used, and alternatives can be tested by changing the specification.
+
 Not investment advice.

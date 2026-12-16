@@ -4,10 +4,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from . import ict
 from . import indicators as I
 from .config import PIP, Params
 from .spec import SESSIONS, validate
-from .strategy import ExecFeed, execute, find_setups
+from .strategy import ExecFeed, execute
 from .structure import killzone_labels
 
 
@@ -30,10 +31,10 @@ def to_params(spec) -> Params:
               entry_window_bars=int(m["entry_window_bars"]), max_hold_bars=int(m["max_hold_bars"]),
               min_risk_pips=float(rl["min_risk_pips"]), max_risk_pips=float(rl["max_risk_pips"]),
               killzones=session_table(spec) or (("all", 0, 24),), use_killzones=bool(spec["sessions"]))
-    if e["type"] == "smc_sweep_mss_fvg":
-        kw.update(swing_n=int(e["swing_n"]), max_bars_to_mss=int(e["max_bars_to_mss"]),
-                  min_fvg_pips=float(e["min_fvg_pips"]), entry_mode=e["entry_mode"],
-                  stop_buffer_pips=float(e["stop_buffer_pips"]))
+    if e["type"] == "ict_sequence":
+        kw.update(swing_n=int(e["swing_n"]), max_bars_to_mss=int(e["confirmation"].get("within_bars", 24)),
+                  min_fvg_pips=float(e["zone"].get("min_fvg_pips", 1.0)), entry_mode=e["zone"].get("entry", "ce"),
+                  stop_buffer_pips=float(e.get("stop_buffer_pips", 1.0)))
     return Params(**kw)
 
 
@@ -113,14 +114,13 @@ def run_spec(bars: pd.DataFrame, spec: dict, m1: pd.DataFrame | None = None) -> 
     labels = session_labels(bars.index, spec)
     dirs = {"long": [1], "short": [-1], "both": [1, -1]}[spec["direction"]]
     setups = []
-    if spec["entry"]["type"] == "smc_sweep_mss_fvg":
-        h, l, c = (bars[k].to_numpy(float) for k in ("high", "low", "close"))
+    if spec["entry"]["type"] == "ict_sequence":
         kz = killzone_labels(bars.index, p.killzones)
         for d in dirs:
             mask = _filter_mask(bars, spec, d)
-            for s in find_setups(h, l, c, kz, p, d):
-                if mask[s["mss_idx"]]:
-                    s["signal_idx"] = s["mss_idx"]
+            F = bars if d == 1 else I.mirror(bars)
+            for s in ict.sequence_setups(F, kz, spec["entry"], spec["target"], p, d):
+                if mask[s["signal_idx"]]:
                     setups.append(s)
     else:
         cache = {}

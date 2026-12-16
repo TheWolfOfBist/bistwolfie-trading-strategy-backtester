@@ -1,0 +1,10 @@
+{
+  "name": "Asia range sweep + displacement + OTE",
+  "direction": "both",
+  "sessions": ["london", "ny_am"],
+  "entry": {"type": "ict_sequence", "swing_n": 3,
+            "liquidity": {"type": "asia"},
+            "confirmation": {"type": "displacement", "within_bars": 24, "atr_mult": 1.5},
+            "zone": {"type": "ote", "entry": "ce"}},
+  "target": {"type": "liquidity", "level": "prev_day", "min_rr": 1.5}
+}

@@ -21,9 +21,9 @@ def default_grid(spec) -> dict:
     if "robustness_grid" in spec:
         return spec["robustness_grid"]
     g = {}
-    if spec["entry"]["type"] == "smc_sweep_mss_fvg":
+    if spec["entry"]["type"] == "ict_sequence":
         g["entry.swing_n"] = [2, 3, 5]
-        g["entry.entry_mode"] = ["ce", "edge"]
+        g["entry.zone.entry"] = ["ce", "edge"]
     else:
         st = spec["stop"]
         if st["type"] == "atr":

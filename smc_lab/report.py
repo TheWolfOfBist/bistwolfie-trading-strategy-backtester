@@ -76,7 +76,7 @@ def build_report(res: dict, bars: pd.DataFrame, path: str):
                       xaxis_title="Average R per trade", yaxis_title="Simulations", showlegend=False)
     sections.append(("Strategy vs. random entries", _fig_html(fig),
                      f"{len(rb)} simulations keep the same number of trades, session, side mix, stop size, "
-                     "reward:risk and costs, but enter at random times. If the SMC logic matters, the blue line "
+                     "reward:risk and costs, but enter at random times. If the entry logic matters, the blue line "
                      "should sit far to the right of the grey distribution."))
 
     # 3. in-sample vs out-of-sample + robustness grid
@@ -139,7 +139,7 @@ def build_report(res: dict, bars: pd.DataFrame, path: str):
     for _, tr in _pick_examples(t).iterrows():
         ex_html += _fig_html(_trade_chart(bars, tr))
     sections.append(("What the algorithm actually trades", ex_html,
-                     "Blue dotted = signal candle, blue = entry, red = stop, green = target (SMC trades also show the swept level and the fair value gap)."))
+                     "Blue dotted = signal candle; blue = entry, red = stop, green = target. ICT sequence trades also show the swept liquidity (grey dotted) and the entry zone (shaded: FVG, order block or OTE)."))
 
     kind, text = verdict(res)
     cards = [("Trades", f"{s['trades']:,}"), ("Win rate", _pct(s["win_rate"])),
@@ -152,7 +152,7 @@ def build_report(res: dict, bars: pd.DataFrame, path: str):
         "<details><summary>Exact specification (JSON)</summary><pre>" +
         html.escape(json.dumps({k: v for k, v in res["spec"].items() if k != "hypothesis"}, indent=2)) + "</pre></details>")
 
-    doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>SMC Edge Lab — {html.escape(res['label'])}</title>
+    doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>{html.escape(res['label'])} · ICT/SMC/Price Action Strategies Backtester</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 body{{font-family:Inter,system-ui,-apple-system,sans-serif;color:{INK};background:#fafafa;margin:0}}
