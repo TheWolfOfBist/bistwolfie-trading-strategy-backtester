@@ -1,0 +1,73 @@
+# Tests the engine, builds the web app (engine sources + packed EURUSD data) and publishes it
+# to the `site` branch, which Netlify deploys as static files plus the chat function.
+name: test-and-build-site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 3 * *"      # monthly data refresh (3rd of each month, 06:17 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Integrity tests
+        run: python -m pytest -q
+
+      - name: Cache raw market data
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: histdata-${{ github.run_id }}
+          restore-keys: histdata-
+
+      - name: Download EURUSD 1-minute data
+        run: python run.py download --start-year 2015
+
+      - name: Assemble web app
+        run: python tools/build_web.py
+
+      - name: Publish to the site branch
+        run: |
+          rm -rf /tmp/site && mkdir -p /tmp/site
+          cp -r web/. /tmp/site/
+          mkdir -p /tmp/site/netlify
+          cp -r netlify/functions netlify/lib /tmp/site/netlify/
+          cat > /tmp/site/netlify.toml <<'TOML'
+          [build]
+            publish = "."
+            functions = "netlify/functions"
+            command = "echo static site built by GitHub Actions"
+
+          [[headers]]
+            for = "/data/*"
+            [headers.values]
+              Cache-Control = "public, max-age=604800"
+          TOML
+          printf 'Built by GitHub Actions from %s. Do not edit; see the main branch.\n' "$GITHUB_SHA" > /tmp/site/README.md
+          cd /tmp/site
+          git init -q -b site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Site build from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" site

@@ -1,14 +1,5 @@
+# Production is deployed from the `site` branch, which GitHub Actions builds
+# (.github/workflows/site.yml). This file only matters for local `netlify dev`.
 [build]
   publish = "web"
   functions = "netlify/functions"
-  command = "pip install -r requirements.txt && python run.py download --start-year 2015 && python tools/build_web.py"
-
-[[headers]]
-  for = "/data/*"
-  [headers.values]
-    Cache-Control = "public, max-age=604800"
-
-[[headers]]
-  for = "/py/*"
-  [headers.values]
-    Cache-Control = "public, max-age=300"

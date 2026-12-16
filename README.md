@@ -128,7 +128,9 @@ browser ── chat ──► Netlify function (/api/chat) ──► Gemini API 
   and the repair loop. Invalid specs go back to the model with the validator's error list, at most twice.
 - [`smc_lab/webdata.py`](smc_lab/webdata.py): packs 1-minute bars as gzip-compressed integer differences in pipettes,
   about 2 bytes per value, decoded with numpy in a fraction of a second.
-- [`tools/build_web.py`](tools/build_web.py): Netlify build step that downloads the data, packs it, and copies the engine.
+- [`tools/build_web.py`](tools/build_web.py) and [`.github/workflows/site.yml`](.github/workflows/site.yml): GitHub Actions
+  runs the tests, downloads the data, packs it, copies the engine and publishes the result to the `site` branch, which
+  Netlify serves. The data refreshes monthly.
 
 Hosting cost: zero (Netlify free tier, Gemini API free tier). Compute happens on the visitor's machine.
 
