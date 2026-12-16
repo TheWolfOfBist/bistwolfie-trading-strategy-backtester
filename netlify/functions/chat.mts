@@ -1,6 +1,6 @@
 import type { Config, Context } from "@netlify/functions"
 import { getStore } from "@netlify/blobs"
-import { SYSTEM_PROMPT } from "../lib/prompt.mjs"
+import { REVIEW_PROMPT, SYSTEM_PROMPT } from "../lib/prompt.mjs"
 
 // Proxy between the browser and the Gemini API. The API key never leaves the server.
 const DEFAULT_MODELS = ["gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]
@@ -11,10 +11,11 @@ type Msg = { role: "user" | "assistant"; content: string }
 
 // Daily AI quota: per visitor (salted hash of the IP, never the IP itself) and for the whole site.
 const PER_IP_DAILY = Number(Netlify.env.get("AI_PER_IP_DAILY") ?? 25)
+const REVIEWS_PER_IP_DAILY = Number(Netlify.env.get("AI_REVIEWS_PER_IP_DAILY") ?? 3)
 const SITE_DAILY = Number(Netlify.env.get("AI_SITE_DAILY") ?? 800)
 const LIMIT_MSG = "Daily AI limit reached for today. It resets at midnight UTC. / Bugünlük AI kullanım limitine ulaştın, gece yarısı (UTC) sıfırlanır."
 
-async function takeQuota(ip: string): Promise<string | null> {
+async function takeQuota(ip: string, review: boolean): Promise<string | null> {
   const day = new Date().toISOString().slice(0, 10)
   const salt = Netlify.env.get("QUOTA_SALT") ?? Netlify.env.get("GEMINI_API_KEY") ?? ""
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${day}|${salt}|${ip}`))
@@ -28,7 +29,10 @@ async function takeQuota(ip: string): Promise<string | null> {
   }
   try {
     if (!(await bump(`${day}/site`, SITE_DAILY))) return "The AI assistant has reached its daily limit for the whole site. Please try again tomorrow. / Sitenin günlük AI limiti doldu, yarın tekrar dene."
-    if (!(await bump(`${day}/ip/${id}`, PER_IP_DAILY))) return LIMIT_MSG
+    if (review) {
+      if (!(await bump(`${day}/review/${id}`, REVIEWS_PER_IP_DAILY)))
+        return "You have used today's 3 AI report reviews. They reset at midnight UTC. / Bugünkü 3 AI rapor yorumu hakkını kullandın, gece yarısı (UTC) yenilenir."
+    } else if (!(await bump(`${day}/ip/${id}`, PER_IP_DAILY))) return LIMIT_MSG
   } catch (e) {
     console.error("Quota store error", String(e))   // fail open: a storage hiccup should not break the chat
   }
@@ -41,8 +45,11 @@ export default async (req: Request, context: Context) => {
   if (!key) return Response.json({ error: "The AI assistant is not configured yet (missing GEMINI_API_KEY)." }, { status: 503 })
 
   let messages: Msg[]
+  let review = false
   try {
-    messages = (await req.json()).messages
+    const body = await req.json()
+    messages = body.messages
+    review = body.mode === "review"
   } catch {
     return Response.json({ error: "Bad request" }, { status: 400 })
   }
@@ -51,11 +58,12 @@ export default async (req: Request, context: Context) => {
       messages.reduce((n, m) => n + m.content.length, 0) > MAX_CHARS) {
     return Response.json({ error: "Conversation too long. Refresh the page to start over." }, { status: 400 })
   }
-  const blocked = await takeQuota(context.ip ?? "unknown")
+  if (review && messages.length !== 1) return Response.json({ error: "Bad request" }, { status: 400 })
+  const blocked = await takeQuota(context.ip ?? "unknown", review)
   if (blocked) return Response.json({ error: blocked }, { status: 429 })
 
   const payload = (model: string) => JSON.stringify({
-    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    systemInstruction: { parts: [{ text: review ? REVIEW_PROMPT : SYSTEM_PROMPT }] },
     contents: messages.map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content }] })),
     generationConfig: {
       temperature: 0.3,

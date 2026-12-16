@@ -38,18 +38,27 @@ EVENT_INDICATORS = {"fvg_tap", "ifvg_tap", "ob_tap", "breaker_tap", "bos", "choc
 INDICATORS = PRICE_INDICATORS | EVENT_INDICATORS
 PERIOD_REQUIRED = {"ema", "sma", "rsi", "atr", "highest", "lowest"}
 OPS = {">", "<", ">=", "<=", "crosses_above", "crosses_below"}
-TIMEFRAMES = {"5min", "15min", "1h", "4h", "1D"}
+TIMEFRAMES = {"5min", "15min", "1h", "4h", "1D", "1W"}      # for steps, indicators and filters
+BASE_TFS = ("1min", "5min", "15min", "1h", "4h")             # signal chart
+TF_MIN = {"1min": 1, "5min": 5, "15min": 15, "1h": 60, "4h": 240, "1D": 1440, "1W": 10080}
+STYLES = {   # defaults for each trading style; anything the user sets explicitly wins
+    "scalp": {"timeframe": "1min", "management": {"entry_window_bars": 15, "max_hold_bars": 60}, "risk_mult": 0.5},
+    "day":   {"timeframe": "5min", "management": {"entry_window_bars": 12, "max_hold_bars": 96}, "risk_mult": 1.0},
+    "swing": {"timeframe": "1h", "management": {"entry_window_bars": 12, "max_hold_bars": 120}, "risk_mult": 5.0},
+}
 ENTRY_TYPES = {"ict_sequence", "conditions", "smc_sweep_mss_fvg"}
 LIQUIDITY = {"swing", "equal_levels", "prev_day", "prev_week", "asia", "session"}
 CONFIRMATIONS = {"mss", "displacement"}
 ZONES = {"fvg", "order_block", "ote"}
 STOP_TYPES = {"structure", "pips", "atr", "swing"}
 TARGET_TYPES = {"rr", "pips", "atr", "liquidity"}
-FILTER_TYPES = {"htf_bias", "weekdays"}
+FILTER_TYPES = {"htf_bias", "weekdays", "zone", "premium_discount", "trend"}
+CONTEXT_ZONES = {"fvg", "order_block", "ifvg", "breaker"}
 
 DEFAULTS = {
     "name": "Untitled strategy",
     "market": "EURUSD",
+    "style": "day",
     "timeframe": "5min",
     "direction": "both",
     "sessions": [],
@@ -101,10 +110,12 @@ def _check_operand(x, path, errs):
             errs.append(f"{path}.period: integer between 1 and 500 required for {x['ind']}")
     if "tf" in x:
         if x["tf"] not in TIMEFRAMES:
-            errs.append(f"{path}.tf: must be one of {sorted(TIMEFRAMES)}")
-        elif x["ind"] in EVENT_INDICATORS or x["ind"] in {"asia_high", "asia_low", "midnight_open", "prev_day_high",
-                                                          "prev_day_low", "prev_week_high", "prev_week_low"}:
-            errs.append(f"{path}.tf: '{x['ind']}' runs on the 5min chart only")
+            errs.append(f"{path}.tf: must be one of {sorted(TIMEFRAMES, key=TF_MIN.get)}")
+        elif x["ind"] in {"asia_high", "asia_low", "midnight_open", "prev_day_high",
+                          "prev_day_low", "prev_week_high", "prev_week_low"}:
+            errs.append(f"{path}.tf: '{x['ind']}' has a fixed time frame already; remove 'tf'")
+    if "within" in x and not (isinstance(x["within"], int) and 1 <= x["within"] <= 2000):
+        errs.append(f"{path}.within: whole number of candles, 1..2000")
     if x["ind"] == "sweep" and x.get("of", "swing") not in LIQUIDITY:
         errs.append(f"{path}.of: liquidity to sweep, one of {sorted(LIQUIDITY)}")
 
@@ -141,12 +152,29 @@ def validate(spec: dict) -> dict:
     except KeyError as ex:
         errs.append("market: " + str(ex).strip("'\""))
         inst = instruments.INSTRUMENTS["EURUSD"]
-    base = copy.deepcopy(DEFAULTS)   # costs and stop-size limits depend on the market
-    base.update(market=inst.symbol, costs={"cost_pips": inst.cost_pips},
-                risk_limits={"min_risk_pips": inst.min_risk_pips, "max_risk_pips": inst.max_risk_pips})
-    s = _merge(base, {**spec, "market": inst.symbol})
-    if s["timeframe"] != "5min":
-        errs.append("timeframe: signals run on 5min candles (use 'tf' on price indicators, or htf_bias, for higher timeframes)")
+    style = spec.get("style", "day")
+    if style not in STYLES:
+        errs.append(f"style: one of {sorted(STYLES)}")
+        style = "day"
+    st_ = STYLES[style]
+    base = copy.deepcopy(DEFAULTS)   # costs and stop-size limits depend on the market and the style
+    base.update(market=inst.symbol, style=style, timeframe=st_["timeframe"], management=dict(st_["management"]),
+                costs={"cost_pips": inst.cost_pips},
+                risk_limits={"min_risk_pips": round(inst.min_risk_pips * st_["risk_mult"], 2),
+                             "max_risk_pips": round(inst.max_risk_pips * st_["risk_mult"], 2)})
+    s = _merge(base, {**spec, "market": inst.symbol, "style": style})
+    if s["timeframe"] not in BASE_TFS:
+        errs.append(f"timeframe: the signal chart, one of {list(BASE_TFS)}")
+        s["timeframe"] = "5min"
+    base_min = TF_MIN[s["timeframe"]]
+
+    def tf_ok(tf, path):
+        if tf is None:
+            return
+        if tf not in TIMEFRAMES:
+            errs.append(f"{path}: one of {sorted(TIMEFRAMES, key=TF_MIN.get)}")
+        elif TF_MIN[tf] < base_min:
+            errs.append(f"{path}: {tf} is lower than the signal chart ({s['timeframe']}); lower the 'timeframe' instead")
     if s["direction"] not in {"long", "short", "both"}:
         errs.append("direction: long, short or both")
     for x in s["sessions"]:
@@ -162,10 +190,19 @@ def validate(spec: dict) -> dict:
     elif e["type"] == "ict_sequence":
         s["entry"] = e = _merge(SEQ_DEFAULTS, e)
         _check_liquidity(e["liquidity"], "entry.liquidity", errs)
+        tf_ok(e["liquidity"].get("tf"), "entry.liquidity.tf")
+        if e["liquidity"].get("tf") and e["liquidity"].get("type") not in ("swing", "equal_levels"):
+            errs.append("entry.liquidity.tf: only for swing / equal_levels (prev_day, prev_week, asia, session have fixed times)")
+        tf_ok(e["confirmation"].get("tf"), "entry.confirmation.tf")
+        if e["confirmation"].get("tf") and e["confirmation"].get("type") != "mss":
+            errs.append("entry.confirmation.tf: only for mss (displacement is judged on the signal chart)")
+        tf_ok(e["zone"].get("tf"), "entry.zone.tf")
+        if e["zone"].get("tf") and e["zone"].get("type") not in ("fvg", "order_block"):
+            errs.append("entry.zone.tf: only for fvg / order_block")
         if e["confirmation"].get("type") not in CONFIRMATIONS:
             errs.append(f"entry.confirmation.type: one of {sorted(CONFIRMATIONS)}")
-        if not 1 <= int(e["confirmation"].get("within_bars", 24)) <= 288:
-            errs.append("entry.confirmation.within_bars: 1..288 (5-minute candles)")
+        if not 1 <= int(e["confirmation"].get("within_bars", 24)) <= 500:
+            errs.append("entry.confirmation.within_bars: 1..500 candles of the signal chart")
         if e["zone"].get("type") not in ZONES:
             errs.append(f"entry.zone.type: one of {sorted(ZONES)}")
         if e["zone"].get("entry", "ce") not in {"ce", "edge"}:
@@ -211,13 +248,50 @@ def validate(spec: dict) -> dict:
         if not isinstance(f, dict) or f.get("type") not in FILTER_TYPES:
             errs.append(f"filters[{i}].type: must be one of {sorted(FILTER_TYPES)}")
         elif f["type"] == "htf_bias":
-            if f.get("tf", "1D") not in TIMEFRAMES - {"5min"}:
-                errs.append(f"filters[{i}].tf: one of {sorted(TIMEFRAMES - {'5min'})}")
+            tf_ok(f.get("tf", "1D"), f"filters[{i}].tf")
             if f.get("method", "prev_candle") not in {"prev_candle", "ema"}:
                 errs.append(f"filters[{i}].method: 'prev_candle' or 'ema'")
         elif f["type"] == "weekdays":
             if not f.get("days") or not set(f["days"]) <= set(range(5)):
                 errs.append(f"filters[{i}].days: list of 0..4 (Mon..Fri)")
+        elif f["type"] == "zone":
+            if f.get("zone") not in CONTEXT_ZONES:
+                errs.append(f"filters[{i}].zone: one of {sorted(CONTEXT_ZONES)}")
+            if not f.get("tf"):
+                errs.append(f"filters[{i}].tf: required, e.g. '1W' for a weekly order block")
+            tf_ok(f.get("tf"), f"filters[{i}].tf")
+            if not 1 <= int(f.get("within_bars", 12)) <= 2000:
+                errs.append(f"filters[{i}].within_bars: 1..2000 candles of the signal chart")
+        elif f["type"] == "premium_discount":
+            tf_ok(f.get("tf", "4h"), f"filters[{i}].tf")
+            if f.get("side", "discount") not in ("discount", "premium"):
+                errs.append(f"filters[{i}].side: 'discount' (longs below 50% of the range) or 'premium'")
+        elif f["type"] == "trend":
+            tf_ok(f.get("tf", "1h"), f"filters[{i}].tf")
+    m = s["management"]
+    def num(path, v, lo, hi):
+        if not (isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi):
+            errs.append(f"management.{path}: number between {lo} and {hi}")
+    num("entry_window_bars", m.get("entry_window_bars"), 1, 2000)
+    num("max_hold_bars", m.get("max_hold_bars"), 1, 20000)
+    if m.get("breakeven_at_r") is not None:
+        num("breakeven_at_r", m["breakeven_at_r"], 0.1, 20)
+    if m.get("partial") is not None:
+        if not isinstance(m["partial"], dict):
+            errs.append("management.partial: {\"at_r\": 1.0, \"pct\": 50}")
+        else:
+            num("partial.at_r", m["partial"].get("at_r"), 0.1, 20)
+            num("partial.pct", m["partial"].get("pct"), 1, 99)
+    if m.get("trail") is not None:
+        if not isinstance(m["trail"], dict):
+            errs.append("management.trail: {\"start_r\": 1.5, \"distance_r\": 1.0}")
+        else:
+            num("trail.start_r", m["trail"].get("start_r"), 0.1, 50)
+            num("trail.distance_r", m["trail"].get("distance_r"), 0.1, 50)
+    if m.get("max_trades_per_day") is not None:
+        num("max_trades_per_day", m["max_trades_per_day"], 1, 50)
+    if m.get("flat_hour") is not None:
+        num("flat_hour", m["flat_hour"], 0, 23)
     if errs:
         raise SpecError(errs)
     return s
@@ -260,32 +334,49 @@ def _rule_txt(r):
     return f"{_op_txt(r['left'])} {r['op'].replace('_', ' ')} {_op_txt(r['right'])}"
 
 
+def _dur(minutes: float) -> str:
+    if minutes < 60:
+        return f"{minutes:g} min"
+    if minutes < 2 * 1440:
+        return f"{minutes / 60:g} h"
+    return f"{minutes / 1440:g} days"
+
+
+_TFTXT = {"1min": "1-minute", "5min": "5-minute", "15min": "15-minute", "1h": "1-hour", "4h": "4-hour",
+          "1D": "daily", "1W": "weekly"}
+_ZTXT = {"fvg": "fair value gap", "order_block": "order block", "ifvg": "inverted FVG", "breaker": "breaker block"}
+
+
 def describe(spec: dict) -> list[str]:
     """Plain-English bullet points the user confirms before the test runs."""
     s = validate(spec)
     inst = instruments.get(s["market"])
     u = "points" if inst.unit == "points" else "pips"
+    bm = TF_MIN[s["timeframe"]]
+    bars = lambda n: _dur(n * bm)
+    on = lambda x: f" on the {_TFTXT[x['tf']]} chart" if x.get("tf") else ""
     side = {"both": "long and short", "long": "long only", "short": "short only"}[s["direction"]]
-    out = [f"Market: {inst.symbol} ({inst.title}; 1 {u[:-1]} = {inst.pip:g}), 5-minute candles, {side}."]
+    out = [f"Market: {inst.symbol} ({inst.title}; 1 {u[:-1]} = {inst.pip:g}), {s['style']} trading on "
+           f"{_TFTXT[s['timeframe']]} candles, {side}."]
     out.append("Sessions (New York time): " + (", ".join(
         x if isinstance(x, str) else x["name"] for x in s["sessions"]) or "all hours") + ".")
     e = s["entry"]
     if e["type"] == "ict_sequence":
         liq = e["liquidity"]
-        out.append("Step 1 – liquidity: price trades below " + _LIQ[liq["type"]].format(s=liq.get("session", "london")) +
+        out.append("Step 1 – liquidity: price trades below " + _LIQ[liq["type"]].format(s=liq.get("session", "london")) + on(liq) +
                    (" (shorts: above the matching high)" if s["direction"] != "long" else "") + ".")
         c = e["confirmation"]
         if c["type"] == "mss":
-            out.append(f"Step 2 – confirmation: a candle closes above the last swing high (MSS) within {c['within_bars'] * 5} min.")
+            out.append(f"Step 2 – confirmation: a candle closes above the last swing high{on(c)} (MSS) within {bars(c['within_bars'])}.")
         else:
             out.append(f"Step 2 – confirmation: a displacement candle (body ≥ {c.get('atr_mult', 1.5)}× ATR) closes above the "
-                       f"sweep candle within {c['within_bars'] * 5} min.")
+                       f"sweep candle within {bars(c['within_bars'])}.")
         z = e["zone"]
         where = {"fvg": "the fair value gap", "order_block": "the order block (last down-close candle)",
                  "ote": "the OTE zone (62–79% retracement)"}[z["type"]]
         how = ("the middle" if z["type"] != "ote" else "70.5%") if z.get("entry", "ce") == "ce" else \
               ("the first touch" if z["type"] != "ote" else "62%")
-        out.append(f"Step 3 – entry: limit order at {how} of {where} formed by the move.")
+        out.append(f"Step 3 – entry: limit order at {how} of {where}{on(z)} formed by the move.")
         out.append(f"Stop: {e['stop_buffer_pips']} {u} beyond the sweep extreme.")
     else:
         for side_ in ("long", "short"):
@@ -310,10 +401,32 @@ def describe(spec: dict) -> list[str]:
             how = ("previous candle's direction" if f.get("method", "prev_candle") == "prev_candle"
                    else f"price vs EMA({f.get('period', 20)})")
             out.append(f"Filter: trade only in the direction of the {f.get('tf', '1D')} bias ({how}).")
-        else:
+        elif f["type"] == "weekdays":
             names = ["Mon", "Tue", "Wed", "Thu", "Fri"]
             out.append("Filter: only on " + ", ".join(names[d] for d in f["days"]) + ".")
+        elif f["type"] == "zone":
+            out.append(f"Context: price has traded into a bullish {_TFTXT[f['tf']]} {_ZTXT[f['zone']]} within the last "
+                       f"{bars(int(f.get('within_bars', 12)))} (shorts: a bearish one).")
+        elif f["type"] == "premium_discount":
+            sd = f.get("side", "discount")
+            out.append(f"Context: longs only in {sd} (price {'below' if sd == 'discount' else 'above'} 50% of the "
+                       f"{_TFTXT[f.get('tf', '4h')]} dealing range); shorts mirrored.")
+        elif f["type"] == "trend":
+            out.append(f"Context: {_TFTXT[f.get('tf', '1h')]} market structure is bullish for longs, bearish for shorts.")
     m = s["management"]
-    exp = f"Unfilled limit orders expire after {m['entry_window_bars'] * 5} min; t" if e["type"] == "ict_sequence" else "T"
-    out.append(f"{exp}ime stop after {m['max_hold_bars'] * 5 // 60} h; costs {s['costs']['cost_pips']} {u} per trade.")
+    mg = []
+    if m.get("partial"):
+        mg.append(f"take {m['partial']['pct']:g}% off at +{m['partial']['at_r']:g}R")
+    if m.get("breakeven_at_r") is not None:
+        mg.append(f"stop to breakeven at +{m['breakeven_at_r']:g}R")
+    if m.get("trail"):
+        mg.append(f"trail the stop {m['trail']['distance_r']:g}R behind the best price after +{m['trail']['start_r']:g}R")
+    if m.get("max_trades_per_day"):
+        mg.append(f"at most {m['max_trades_per_day']} trade(s) per day")
+    if m.get("flat_hour") is not None:
+        mg.append(f"close everything at {int(m['flat_hour']):02d}:00 New York")
+    if mg:
+        out.append("Management: " + "; ".join(mg) + ".")
+    exp = f"Unfilled limit orders expire after {bars(m['entry_window_bars'])}; t" if e["type"] == "ict_sequence" else "T"
+    out.append(f"{exp}ime stop after {bars(m['max_hold_bars'])}; costs {s['costs']['cost_pips']} {u} per trade.")
     return out

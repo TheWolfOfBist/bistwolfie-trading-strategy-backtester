@@ -6,7 +6,8 @@ A research engine that turns discretionary ICT, Smart Money Concepts and price-a
 and asks one question: **does the setup beat random entries after costs?**
 
 ICT and SMC are among the most popular retail trading methods, but they are mostly taught with hand-picked chart
-screenshots. This project tests them on 12 years of 1-minute EURUSD data with the checks a quantitative
+screenshots. This project tests them on 12 years of 1-minute **EURUSD, gold (XAUUSD) and Nasdaq 100** data, as
+scalp, day or swing trades with every step on its own timeframe, with the checks a quantitative
 researcher would use: confidence intervals, a random-entry baseline, walk-forward validation and Monte Carlo
 drawdown analysis.
 
@@ -21,8 +22,15 @@ Strategies are plain JSON files built from tested blocks ([full reference](docs/
 | PD arrays | fair value gaps, inversion FVGs, order blocks, breaker blocks, OTE (62–79%) |
 | Price action | engulfing, pin bar, inside bar, displacement candles |
 | Time | London, NY AM / lunch / PM, Asia, Silver Bullet windows, weekdays |
-| Context | higher-timeframe bias (previous daily/4h candle or EMA), midnight open |
+| Context | higher-timeframe PD arrays (e.g. "inside a weekly order block"), premium / discount and structure trend on any timeframe, daily/4h bias, midnight open |
+| Timeframes | signal chart 1m / 5m / 15m / 1h / 4h; every step (liquidity, MSS, FVG/OB, filters, events) can use its own timeframe up to weekly |
 | Risk | structure, swing, ATR or fixed stops; R-multiple, pip, ATR or opposite-liquidity targets |
+| Management | partial take-profit, breakeven, trailing stop, max trades per day, flat by a set hour, time stop |
+| Markets and styles | EURUSD, XAUUSD, NAS100 with per-market units, costs and stop limits; scalp / day / swing presets |
+
+Example of a single strategy the AI can turn into rules: *"Gold, day trade: inside a weekly bullish order block,
+after the previous day's low is swept in London or NY AM, wait for a 15-minute MSS and enter at the 1-hour FVG;
+target the previous day's high, breakeven at 1R, one trade a day."*
 
 Two ways to combine them:
 
@@ -95,11 +103,12 @@ they show that these mechanical versions do not beat chance.
 ## Why the results can be trusted
 
 - **No look-ahead.** Swing points are used only after their confirming candles close; higher-timeframe values come
-  from completed candles only. Tests cut the data at a point in time and check that every
+  from completed candles only, whatever timeframe a step uses. Tests cut the data at a point in time and check that every
   earlier signal and trade stays identical, for every building block; the core model is also tested with a large
   price shock injected in the future.
-- **1-minute execution.** Signals come from 5-minute candles, but fills, stops and targets are resolved on 1-minute
-  data. Resolving them on 5-minute candles alone biased results by about 0.06R per trade in our random-walk check.
+- **1-minute execution.** Signals come from the strategy's chart (1m to 4h), but fills, stops and targets are
+  resolved on 1-minute data. Trade management works minute by minute too: stops are checked first, and a stop moved to
+  breakeven or trailed only counts from the next minute. Resolving them on 5-minute candles alone biased results by about 0.06R per trade in our random-walk check.
 - **Conservative tie-breaks.** If a stop and a target fall inside the same minute, the stop counts first. Targets are
   not counted on the fill candle. Limit orders are cancelled if price reaches the target before filling. One position
   at a time.
@@ -116,13 +125,17 @@ The site has no backtest server. The Python engine runs **inside the visitor's b
 [Pyodide](https://pyodide.org) (Python compiled to WebAssembly), in a web worker so the page never freezes:
 
 ```
-browser ── chat ──► Netlify function (/api/chat) ──► Gemini API      key stays on the server
-   │
+browser ── chat / report review ──► Netlify function (/api/chat) ──► Gemini API   key stays on the server,
+   │                                      per-visitor daily quota (hashed IP)
    └─ web worker: Pyodide + numpy + pandas + this repo's smc_lab package
-        ├─ downloads 12 years of EURUSD 1-minute candles (~8–12 MB, lossless custom format, cached)
+        ├─ downloads the chosen market's 12 years of 1-minute candles (11–14 MB, compact custom format, cached)
         ├─ validates the AI's strategy spec and describes it in plain English
-        └─ runs the full study and renders the report locally
+        ├─ runs the full study, streaming its log and equity curve to a live terminal view
+        └─ renders the report locally; the AI then reviews the numbers and proposes one new hypothesis
 ```
+
+After each test the AI writes a short review (strengths, weaknesses, how to improve) from the study's numbers and
+offers its best idea as a ready-to-test strategy. Ideas are framed as new hypotheses to judge on out-of-sample data.
 
 - [`web/`](web): static front end (`index.html`, `app.js`, `worker.js`).
 - [`netlify/functions/chat.mts`](netlify/functions/chat.mts): a small proxy that holds the Gemini API key.
@@ -141,9 +154,9 @@ Hosting cost: zero (Netlify free tier, Gemini API free tier). Compute happens on
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m pytest                                        # 36 integrity tests
+python -m pytest                                        # 75 integrity tests
 python run.py demo                                      # baseline pipeline on random-walk data (~20 s)
-python run.py download                                  # EURUSD 1-minute data from HistData.com (2015 → last full month)
+python run.py download                                  # EURUSD, XAUUSD, NAS100 1-minute data (2015 → last full month)
 python run.py describe strategies/silver_bullet.json    # rules in plain English
 python run.py test strategies/silver_bullet.json        # full study → reports/<name>_report.html
 python run.py test strategies/*.json                    # every example strategy
@@ -156,8 +169,10 @@ smc_lab/
   spec.py        strategy JSON format: validation, defaults, plain-English description
   engine.py      runs a strategy spec
   ict.py         ICT / SMC / price-action blocks: liquidity, structure, PD arrays, patterns, sweep sequences
+  mtf.py         multi-timeframe steps: HTF swings, HTF zones as context, HTF entry zones
+  instruments.py markets: pip/point sizes, costs, stop limits, price scaling
   indicators.py  higher-timeframe candles (17:00 NY rollover), EMA/SMA/RSI/ATR
-  strategy.py    1-minute execution engine (limit and market orders, first-touch exits)
+  strategy.py    1-minute execution engine (limit and market orders, first-touch exits, trade management)
   stats.py       bootstrap, random baseline, walk-forward grid, prop-firm Monte Carlo
   report.py      interactive HTML report
   study.py       research pipeline
@@ -169,14 +184,17 @@ docs/            building-block reference
 strategies/      example strategies
 tests/           look-ahead, symmetry, cost, null-model, definition and web-format tests
 run.py           command line entry point
-web/             browser front end (Pyodide worker, chat UI)
+web/             browser front end (Pyodide worker, chat UI, live replay, engine terminal)
 netlify/         serverless chat proxy for the Gemini API
 tools/           build step for the web app
 ```
 
 ## Limitations
 
-- EURUSD only for now. HistData quotes are bid-only, so spread is modelled as a flat cost per trade.
+- Three markets (EURUSD, XAUUSD, Nasdaq 100 CFD). HistData quotes are bid-only, so spread and commission are modelled
+  as a flat cost per trade for each market.
+- 1-minute (scalp) signal charts use the latest 3 years only, to keep a browser run to a few minutes; their
+  out-of-sample split is the last 40% of that period.
 - Spot FX has no centralised volume, so order-flow concepts (delta, footprint, volume profile) are out of scope.
 - ICT concepts are defined in more than one way by different traders. Each block documents the exact definition
   used, and alternatives can be tested by changing the specification.

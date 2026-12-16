@@ -110,6 +110,57 @@ def simulate_exit(H, L, C, entry, stop, target, start, max_hold):
     return end, C[end], "time"
 
 
+def manage_exit(H, L, C, entry, stop, target, start, end, m):
+    """Exit for a long position with trade management, minute by minute (conservative ordering).
+
+    m: dict with any of
+      breakeven_at_r  move the stop to entry once price has reached +x R
+      partial         {"at_r": x, "pct": p}: close p% of the position at +x R
+      trail           {"start_r": a, "distance_r": d}: after +a R, trail the stop d R behind the best price
+    Rules: the stop is always checked first in a bar; on the fill bar nothing but the stop is checked;
+    stop moves (breakeven, trailing) only take effect from the NEXT bar.
+    Returns (exit_idx, average_exit_price, reason).
+    """
+    R = entry - stop
+    be = m.get("breakeven_at_r")
+    part = m.get("partial") or {}
+    p_at, p_frac = part.get("at_r"), float(part.get("pct", 0)) / 100.0
+    tr = m.get("trail") or {}
+    t_start, t_dist = tr.get("start_r"), tr.get("distance_r")
+    cur, best, taken, realized = stop, entry, 0.0, 0.0
+    for v in range(start, end + 1):
+        if L[v] <= cur:
+            rest = 1.0 - taken
+            reason = "stop" if cur < entry - 1e-12 else ("breakeven" if abs(cur - entry) <= 1e-12 else "trail")
+            return v, realized + rest * cur, reason
+        if v > start:
+            if p_at is not None and taken == 0.0 and p_frac > 0 and H[v] >= entry + p_at * R:
+                taken = p_frac
+                realized += p_frac * (entry + p_at * R)
+            if H[v] >= target:
+                return v, realized + (1.0 - taken) * target, "target"
+        best = max(best, H[v])
+        if be is not None and best >= entry + be * R:
+            cur = max(cur, entry)
+        if t_start is not None and best >= entry + t_start * R:
+            cur = max(cur, best - t_dist * R)
+    return end, realized + (1.0 - taken) * C[end], "time"
+
+
+MANAGED = ("breakeven_at_r", "partial", "trail")
+
+
+def exit_trade(feed, H, L, C, entry, stop, target, start, max_hold, m=None):
+    """Shared by the strategy and the random-entry baseline, so both are judged by identical rules."""
+    end = min(start + max_hold, len(H) - 1)
+    if m and m.get("flat_hour") is not None:
+        end = min(end, feed.next_flat(int(m["flat_hour"]), start))
+    if m and any(m.get(k) is not None for k in MANAGED):
+        return manage_exit(H, L, C, entry, stop, target, start, end, m)
+    x, px, reason = simulate_exit(H, L, C, entry, stop, target, start, end - start)
+    return x, px, reason
+
+
 class ExecFeed:
     """Price feed used for order fills and exits.
 
@@ -125,12 +176,24 @@ class ExecFeed:
         self.sig_to_exec = np.searchsorted(self.index, bars.index)              # first exec bar of each signal bar
         self.exec_to_sig = np.searchsorted(bars.index, self.index, side="right") - 1
         self.views = {1: (self.h, self.l, self.c), -1: (-self.l, -self.h, -self.c)}
+        wall = self.index.tz_localize(None) if self.index.tz is not None else self.index
+        self._hour, self._minute = wall.hour.to_numpy(), wall.minute.to_numpy()
+        self.day = ((wall + pd.Timedelta(hours=7)).floor("1D")).asi8      # trading day, 17:00 NY rollover
+        self._flat = {}
+
+    def next_flat(self, hour: int, start: int) -> int:
+        """Index of the last bar BEFORE the next hh:00 New York, at or after `start` (positions are flat by then)."""
+        if hour not in self._flat:
+            self._flat[hour] = np.flatnonzero((self._hour == hour) & (self._minute == 0))
+        marks = self._flat[hour]
+        j = np.searchsorted(marks, start + 1)
+        return len(self.h) - 1 if j >= len(marks) else max(int(marks[j]) - 1, start)
 
 
 PRICE_KEYS = ("entry", "stop", "target", "fvg_bottom", "fvg_top", "zone_bottom", "zone_top", "swept_level")
 
 
-def execute(setups, feed: ExecFeed, n_sig: int, p: Params):
+def execute(setups, feed: ExecFeed, n_sig: int, p: Params, mgmt: dict | None = None):
     """Turn setups into trades, one position at a time.
 
     A setup is either a LIMIT order (SMC model: wait for price to come back to
@@ -139,10 +202,15 @@ def execute(setups, feed: ExecFeed, n_sig: int, p: Params):
     """
     key = lambda s: s.get("signal_idx", s.get("mss_idx"))
     setups = sorted(setups, key=key)
+    mgmt = mgmt or {}
+    per_day = mgmt.get("max_trades_per_day")
+    day_count = {}
     trades, busy_until = [], -1
     for s in setups:
         sig = key(s)
         if sig <= busy_until or sig + 1 >= n_sig:
+            continue
+        if per_day and day_count.get(feed.day[feed.sig_to_exec[sig + 1]], 0) >= per_day:
             continue
         H, L, C = feed.views[s["direction"]]
         a = feed.sig_to_exec[sig + 1]
@@ -159,7 +227,10 @@ def execute(setups, feed: ExecFeed, n_sig: int, p: Params):
                     break             # move happened without us: order cancelled
             if fill is None:
                 continue
-        x, px, reason = simulate_exit(H, L, C, s["entry"], s["stop"], s["target"], fill, p.max_hold_bars * feed.k)
+        x, px, reason = exit_trade(feed, H, L, C, s["entry"], s["stop"], s["target"], fill,
+                                   p.max_hold_bars * feed.k, mgmt)
+        if per_day:
+            day_count[feed.day[fill]] = day_count.get(feed.day[fill], 0) + 1
         gross_pips = (px - s["entry"]) / PIP
         net_r = (gross_pips - p.cost_pips) / s["risk_pips"]
         busy_until = feed.exec_to_sig[x]

@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from .config import PIP, Params
-from .strategy import ExecFeed, simulate_exit
+from .strategy import ExecFeed, exit_trade
 
 
 def summary(r: np.ndarray) -> dict:
@@ -60,7 +60,7 @@ def bootstrap_ci(r, n=10_000, seed=0, alpha=0.05):
 
 
 def random_baseline(bars: pd.DataFrame, trades: pd.DataFrame, labels: np.ndarray, p: Params,
-                    n_sims=300, seed=0, m1=None):
+                    n_sims=300, seed=0, m1=None, mgmt=None):
     """Keep everything about the trades (count, side mix, session, stop and
     target distance, costs, execution model) but replace the strategy's timing
     with random timing.
@@ -89,8 +89,8 @@ def random_baseline(bars: pd.DataFrame, trades: pd.DataFrame, labels: np.ndarray
             H, L, C = feed.views[rdirs[j]]
             start = feed.sig_to_exec[t + 1]          # market order at the close of signal bar t
             entry = C[start - 1]
-            _, px, _ = simulate_exit(H, L, C, entry, entry - risks[j] * PIP, entry + rewards[j] * PIP,
-                                     start, p.max_hold_bars * feed.k)
+            _, px, _ = exit_trade(feed, H, L, C, entry, entry - risks[j] * PIP, entry + rewards[j] * PIP,
+                                  start, p.max_hold_bars * feed.k, mgmt)
             rs[j] = ((px - entry) / PIP - p.cost_pips) / risks[j]
         out[s] = rs.mean()
     return out

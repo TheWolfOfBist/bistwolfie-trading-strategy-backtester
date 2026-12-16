@@ -38,7 +38,21 @@ function setStatus({ key, state, text }) {
 
 // ---------------------------------------------------------------- chat
 function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
-function md(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>"); }
+function inline(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>"); }
+// Small, safe markdown: headings, bullet lists, paragraphs, bold and code (everything is escaped first).
+function md(s) {
+  const out = []; let list = false;
+  for (const raw of s.split("\n")) {
+    const line = raw.trimEnd();
+    const h = line.match(/^#{2,4}\s+(.*)/), li = line.match(/^\s*[-*•]\s+(.*)/);
+    if (!li && list) { out.push("</ul>"); list = false; }
+    if (h) out.push(`<h4>${inline(h[1])}</h4>`);
+    else if (li) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${inline(li[1])}</li>`); }
+    else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+  }
+  if (list) out.push("</ul>");
+  return out.join("");
+}
 
 function addMsg(kind, text, html = false) {
   const d = document.createElement("div");
@@ -49,9 +63,9 @@ function addMsg(kind, text, html = false) {
   return d;
 }
 
-async function askAI(messages) {
+async function askAI(messages, mode) {
   const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
-                                       body: JSON.stringify({ messages }) });
+                                       body: JSON.stringify(mode ? { messages, mode } : { messages }) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || `AI request failed (HTTP ${r.status})`);
   return data.text || "";
@@ -123,9 +137,62 @@ function setSpec(s, rules, raw) {
 }
 
 // ---------------------------------------------------------------- backtest
+// ---------------------------------------------------------------- live terminal while the engine works
+let termT0 = 0;
+function termStart(title) {
+  termT0 = performance.now();
+  const p = $("progress");
+  p.hidden = false; p.className = "term running";
+  p.innerHTML = `<div class="term-head"><span>${esc(title)}</span><span class="term-clock">0.0s</span></div>
+    <ol class="term-log" aria-live="polite"></ol><svg class="term-eq" viewBox="0 0 300 64" preserveAspectRatio="none" hidden>
+    <line x1="0" x2="300" class="zero"/><polyline class="eq"/></svg>`;
+  clearInterval(termStart.timer);
+  termStart.timer = setInterval(() => {
+    const c = p.querySelector(".term-clock");
+    if (c) c.textContent = ((performance.now() - termT0) / 1000).toFixed(1) + "s";
+  }, 100);
+}
+function termLine(text, kind = "") {
+  const log = $("progress").querySelector(".term-log");
+  if (!log) return;
+  const prev = log.lastElementChild;
+  if (prev) prev.classList.add("done");
+  const li = document.createElement("li");
+  li.className = kind;
+  li.innerHTML = `<time>${((performance.now() - termT0) / 1000).toFixed(1).padStart(5, " ")}</time><span></span>`;
+  log.appendChild(li);
+  const span = li.querySelector("span");
+  let i = 0;
+  const type = () => { span.textContent = text.slice(0, i += 3); if (i < text.length) requestAnimationFrame(type); };
+  matchMedia("(prefers-reduced-motion: reduce)").matches ? (span.textContent = text) : type();
+  while (log.children.length > 14) log.firstElementChild.remove();
+}
+function termEquity(points) {
+  const svg = $("progress").querySelector(".term-eq");
+  if (!svg || points.length < 2) return;
+  svg.hidden = false;
+  const lo = Math.min(0, ...points), hi = Math.max(0, ...points), span = hi - lo || 1;
+  const y = v => 60 - 56 * (v - lo) / span;
+  svg.querySelector(".zero").setAttribute("y1", y(0)); svg.querySelector(".zero").setAttribute("y2", y(0));
+  const pts = points.map((v, i) => `${(300 * i / (points.length - 1)).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const pl = svg.querySelector(".eq");
+  pl.setAttribute("points", pts);
+  pl.classList.toggle("neg", points[points.length - 1] < 0);
+  const len = pl.getTotalLength ? pl.getTotalLength() : 1000;
+  pl.style.strokeDasharray = len; pl.style.strokeDashoffset = len;
+  requestAnimationFrame(() => { pl.style.transition = "stroke-dashoffset 1.6s ease-out"; pl.style.strokeDashoffset = 0; });
+}
+function termEnd(text, ok) {
+  clearInterval(termStart.timer);
+  const p = $("progress");
+  p.classList.remove("running");
+  termLine(text, ok ? "ok" : "bad");
+  p.querySelector(".term-log").lastElementChild.classList.add("done");
+}
 function showProgress(text) {
-  $("progress").hidden = false;
-  $("progress").textContent = "Working: " + text.replace(/^\[[^\]]*\]\s*/, "");
+  if (text.startsWith("EQUITY ")) { try { termEquity(JSON.parse(text.slice(7))); } catch {} return; }
+  if (!$("progress").classList.contains("term")) termStart("engine");
+  termLine(text.replace(/^\[[^\]]*\]\s*/, ""));
 }
 
 const pct = (x) => (100 * x).toFixed(1) + "%";
@@ -138,12 +205,13 @@ async function runBacktest() {
   runs++;
   $("run").disabled = true; $("run").textContent = "Running…";
   $("result").innerHTML = ""; $("report-wrap").hidden = true;
-  showProgress("Waiting for the engine and market data…");
+  termStart(`backtest · ${spec.market} · ${spec.timeframe}`);
+  termLine(`loading the Python engine and ${spec.market} 1-minute data`);
   const t0 = performance.now();
   try {
     const r = await call("run", { spec });
     const s = r.summary, b = r.bootstrap, oos = r.oos || {};
-    $("progress").textContent = `Finished in ${((performance.now() - t0) / 1000).toFixed(0)} seconds`;
+    termEnd(`done in ${((performance.now() - t0) / 1000).toFixed(0)} s: ${s.trades} trades, ${R(s.expectancy_r)} per trade`, true);
     $("result").innerHTML = `
       <div class="verdict ${r.verdict}">
         <h3>${r.verdict === "good" ? "Edge detected" : "No reliable edge"}</h3>
@@ -160,14 +228,52 @@ async function runBacktest() {
         <div class="kpi"><div class="k">Prop challenge pass rate</div><div class="v">${pct(r.prop_pass)}</div></div>
         <div class="kpi"><div class="k">Worst drawdown</div><div class="v">${s.max_drawdown_r.toFixed(1)}R</div></div>
       </div>`;
+    $("result").insertAdjacentHTML("beforeend", '<section class="review" id="review" aria-live="polite"></section>');
+    reviewResult(r.facts);
     $("report").srcdoc = r.report_html;
     const url = URL.createObjectURL(new Blob([r.report_html], { type: "text/html" }));
     $("download").href = url; $("download").download = r.report_name;
     $("report-wrap").hidden = false;
   } catch (e) {
-    $("progress").textContent = "The test stopped: " + e.message;
+    termEnd("stopped: " + e.message, false);
   } finally {
     $("run").disabled = false; $("run").textContent = "Run again";
+  }
+}
+
+// ---------------------------------------------------------------- AI review of a finished backtest
+function userLanguage() {
+  const said = history.filter(m => m.role === "user").map(m => m.content).join(" ");
+  if (/[çğıöşüÇĞİÖŞÜ]|\b(ve|bir|ile|için|gir|sonra)\b/.test(said)) return "tr";
+  if (said.trim()) return "en";
+  return (navigator.language || "").toLowerCase().startsWith("tr") ? "tr" : "en";
+}
+
+async function reviewResult(facts) {
+  const box = $("review");
+  if (!box) return;
+  box.innerHTML = '<p class="review-wait">AI is reading the report…</p>';
+  try {
+    const text = await askAI([{ role: "user", content: JSON.stringify({ language: userLanguage(), facts }) }], "review");
+    const m = text.match(FENCE);
+    box.innerHTML = `<h3>AI review</h3><div class="review-body">${md(text.replace(FENCE, "").trim())}</div>`;
+    if (m) {
+      let idea;
+      try { idea = JSON.parse(m[1]); } catch { return; }
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn btn-idea"; b.textContent = "Test this idea";
+      b.onclick = async () => {
+        const c = await call("check", { spec: { ...idea, market: idea.market || market } });
+        if (!c.ok) { addMsg("err", "The suggested rules need a fix first: " + c.errors.join("; ")); return; }
+        setSpec(c.spec, c.rules, idea);
+        history.push({ role: "assistant", content: "Suggested improvement:\n```strategy\n" + JSON.stringify(c.spec) + "\n```" });
+        addMsg("note", `Loaded the AI's idea "${c.spec.name}". Remember: it is a new hypothesis, judge it mainly on the out-of-sample number.`);
+        $("rules").scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+      box.appendChild(b);
+    }
+  } catch (e) {
+    box.innerHTML = `<p class="review-wait">AI review unavailable: ${esc(e.message)}</p>`;
   }
 }
 

@@ -6,6 +6,7 @@ import pandas as pd
 
 from . import ict
 from . import indicators as I
+from . import mtf
 from .config import PIP, Params
 from .spec import SESSIONS, validate
 from .strategy import ExecFeed, execute
@@ -38,14 +39,31 @@ def to_params(spec) -> Params:
     return Params(**kw)
 
 
-def _filter_mask(bars, spec, direction) -> np.ndarray:
+def _filter_mask(bars, spec, direction, cache=None) -> np.ndarray:
+    """Context filters, true where a trade in `direction` is allowed. Bullish context is computed on the chart
+    for longs and on the mirrored chart for shorts (a bullish weekly OB there is a bearish one on the real chart)."""
+    cache = {} if cache is None else cache
     ok = np.ones(len(bars), bool)
+    F = None
     for f in spec["filters"]:
+        if f["type"] in ("zone", "premium_discount", "trend") and F is None:
+            key = ("mirror", id(bars), direction)
+            F = cache.setdefault(key, bars if direction == 1 else I.mirror(bars))
         if f["type"] == "htf_bias":
             bias = I.htf_bias(bars, f.get("tf", "1D"), f.get("method", "prev_candle"), f.get("period", 20))
             ok &= bias == direction
         elif f["type"] == "weekdays":
             ok &= np.isin(bars.index.weekday, f["days"])
+        elif f["type"] == "zone":
+            ok &= mtf.zone_touch(F, f["zone"], f["tf"], int(f.get("within_bars", 12)), float(f.get("min_gap_pips", 0.0)),
+                                 float(f.get("atr_mult", 1.5)), int(f.get("max_age", 100)), cache)
+        elif f["type"] == "premium_discount":
+            rp = ict.feature(F, {"ind": "range_pos", "swing_n": int(f.get("swing_n", 3)), "tf": f.get("tf", "4h")}, cache)
+            with np.errstate(invalid="ignore"):
+                ok &= (rp < 0.5) if f.get("side", "discount") == "discount" else (rp > 0.5)
+        elif f["type"] == "trend":
+            tr = ict.feature(F, {"ind": "trend", "swing_n": int(f.get("swing_n", 3)), "tf": f.get("tf", "1h")}, cache)
+            ok &= tr == 1
     return ok
 
 
@@ -73,7 +91,7 @@ def _condition_setups(bars, spec, p: Params, direction, labels, cache):
         sig = _rules_signal(bars, e["short"], cache)      # explicit short rules, written on the normal chart
     else:
         sig = _rules_signal(F, e["long"], cache)          # long rules (mirrored chart for shorts)
-    sig &= _filter_mask(bars, spec, direction)
+    sig &= _filter_mask(bars, spec, direction, cache)
     if spec["sessions"]:
         sig &= labels != ""
     C, L = F["close"].to_numpy(float), F["low"].to_numpy(float)
@@ -114,19 +132,19 @@ def run_spec(bars: pd.DataFrame, spec: dict, m1: pd.DataFrame | None = None) -> 
     labels = session_labels(bars.index, spec)
     dirs = {"long": [1], "short": [-1], "both": [1, -1]}[spec["direction"]]
     setups = []
+    cache = {}
     if spec["entry"]["type"] == "ict_sequence":
         kz = killzone_labels(bars.index, p.killzones)
         for d in dirs:
-            mask = _filter_mask(bars, spec, d)
+            mask = _filter_mask(bars, spec, d, cache)
             F = bars if d == 1 else I.mirror(bars)
             for s in ict.sequence_setups(F, kz, spec["entry"], spec["target"], p, d):
                 if mask[s["signal_idx"]]:
                     setups.append(s)
     else:
-        cache = {}
         for d in dirs:
             setups += _condition_setups(bars, spec, p, d, labels, cache)
-    trades = pd.DataFrame(execute(setups, ExecFeed(bars, m1), len(bars), p))
+    trades = pd.DataFrame(execute(setups, ExecFeed(bars, m1), len(bars), p, spec["management"]))
     if trades.empty:
         return trades
     trades["signal_time"] = bars.index[trades["signal_idx"].to_numpy()]

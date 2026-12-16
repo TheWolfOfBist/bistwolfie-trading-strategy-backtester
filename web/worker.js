@@ -46,10 +46,12 @@ async function fetchWithProgress(url, label = "market") {
 
 // One data file per market, downloaded the first time that market is needed.
 const marketsReady = fetch("data/markets.json", { cache: "no-cache" }).then(r => r.json());
+// Only one market is kept in memory; switching markets reloads (the browser cache makes repeats fast).
 const loading = new Map();
 function ensureMarket(symbol) {
   symbol = symbol || "EURUSD";
   if (!loading.has(symbol)) {
+    loading.clear();
     const p = (async () => {
       const m = (await marketsReady).find(x => x.symbol === symbol);
       if (!m) throw new Error(`no data for ${symbol}`);

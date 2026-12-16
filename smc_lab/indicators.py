@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-_TF = {"15min": "15min", "1h": "1h", "4h": "4h", "1D": "1D", "1W": "7D"}
+_TF = {"1min": "1min", "5min": "5min", "15min": "15min", "1h": "1h", "4h": "4h", "1D": "1D", "1W": "7D"}
 _ANCHOR = pd.Timedelta(hours=7)   # 17:00 NY + 7h = midnight -> daily/4h candles start at 17:00 NY
 
 

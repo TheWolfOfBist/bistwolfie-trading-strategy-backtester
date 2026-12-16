@@ -15,20 +15,19 @@ import pandas as pd
 from smc_lab import instruments
 from smc_lab.config import StudyConfig
 from smc_lab.data import clean, download_histdata, load_raw_m1, resample, synthetic_m1
-from smc_lab.spec import SpecError, describe
-from smc_lab.study import load_spec, run_study
+from smc_lab.spec import SpecError, describe, validate
+from smc_lab.study import load_spec, prepare, run_study
 
 def m1_path(sym):
     return f"data/{sym.lower()}_1m.parquet"
 
 
-def load_real(sym="EURUSD", timeframe="5min"):
-    """1-minute and signal bars in engine units (1 pip = 0.0001, see smc_lab/instruments.py)."""
+def load_m1(sym="EURUSD"):
+    """1-minute bars in engine units (1 pip = 0.0001, see smc_lab/instruments.py)."""
     inst = instruments.get(sym)
     if not os.path.exists(m1_path(inst.symbol)):
         raise SystemExit(f"No {inst.symbol} data yet. Run: python run.py download --market {inst.symbol}")
-    m1 = instruments.to_engine(pd.read_parquet(m1_path(inst.symbol)), inst)
-    return resample(m1, timeframe), m1
+    return instruments.to_engine(pd.read_parquet(m1_path(inst.symbol)), inst)
 
 
 def main():
@@ -71,18 +70,16 @@ def main():
             print(f"\n{p}:\n  - " + "\n  - ".join(describe(s)))
         return
 
-    cache = {}
+    cache, raw = {}, {}
     for p, s in loaded:
+        tf = validate(s)["timeframe"]
         if a.command in ("test", "backtest"):
             sym = instruments.get(s.get("market", "EURUSD")).symbol
-            cache.setdefault(sym, load_real(sym, cfg.timeframe))
-            (bars, m1), suffix = cache[sym], ""
+            src, suffix = raw.setdefault(sym, load_m1(sym)), ""
         else:
             # random walk in engine units: the same synthetic data serves every market
-            if "demo" not in cache:
-                m = synthetic_m1(n_days=10 * 260, start="2015-01-01", seed=7)
-                cache["demo"] = (resample(m, cfg.timeframe), m)
-            (bars, m1), suffix = cache["demo"], " (random-walk demo)"
+            src, suffix = raw.setdefault("demo", synthetic_m1(n_days=10 * 260, start="2015-01-01", seed=7)), " (random-walk demo)"
+        bars, m1 = prepare(src, tf, cache)
         print(f"\n=== {s.get('name', p)}{suffix} ===")
         run_study(bars, s, cfg=cfg, m1=m1, label_suffix=suffix)
 

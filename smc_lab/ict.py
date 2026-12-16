@@ -44,7 +44,23 @@ def liquidity_levels(F: pd.DataFrame, spec: dict):
       asia          low of the most recent completed Asia session (20:00-24:00 NY)
       session       low of the most recent completed named session (london, ny_am, ny_pm, asia)
     """
+    level, ids = _raw_levels(F, spec)
+    # shift: a level must be known before the bar that sweeps it
+    level = np.concatenate([[np.nan], level[:-1]])
+    ids = np.concatenate([[-1], ids[:-1]])
+    return level, ids
+
+
+def _raw_levels(F: pd.DataFrame, spec: dict):
+    """Liquidity level known at the CLOSE of each bar (liquidity_levels shifts it by one bar)."""
     kind = spec["type"]
+    if spec.get("tf") and kind in ("swing", "equal_levels"):
+        from . import mtf
+        h = I.htf_bars(F, spec["tf"])
+        lv, idv = _raw_levels(h, {k: v for k, v in spec.items() if k != "tf"})
+        level = mtf.to_base(lv, h, spec["tf"], F)
+        ids = mtf.to_base(idv.astype(float), h, spec["tf"], F)
+        return level, np.where(np.isfinite(ids), ids, -1).astype(np.int64)
     O, H, L, C = _arrays(F)
     n_bars = len(F)
     level = np.full(n_bars, np.nan)
@@ -77,9 +93,6 @@ def liquidity_levels(F: pd.DataFrame, spec: dict):
         level, ids = lo, ids_
     else:
         raise ValueError(kind)
-    # shift: a level must be known before the bar that sweeps it
-    level = np.concatenate([[np.nan], level[:-1]])
-    ids = np.concatenate([[-1], ids[:-1]])
     return level, ids
 
 
@@ -271,6 +284,19 @@ FEATURES = {
 
 
 def feature(F: pd.DataFrame, ind: dict, cache: dict) -> np.ndarray:
+    """ICT feature on frame F. Optional "tf": computed on that timeframe's candles and used once they have
+    closed. Optional "within": N -> 1 if the event happened on any of the last N base candles."""
+    if ind.get("within"):
+        k = int(ind["within"])
+        base = feature(F, {a: b for a, b in ind.items() if a != "within"}, cache)
+        return pd.Series(np.nan_to_num(base)).rolling(k, min_periods=1).max().to_numpy()
+    if ind.get("tf"):
+        ck = (id(F), "tf", tuple(sorted((a, str(b)) for a, b in ind.items())))
+        if ck not in cache:
+            from . import mtf
+            h = mtf.htf(F, ind["tf"], cache)
+            cache[ck] = mtf.to_base(feature(h, {a: b for a, b in ind.items() if a != "tf"}, cache), h, ind["tf"], F)
+        return cache[ck]
     group, key = FEATURES[ind["ind"]]
     params = {k: v for k, v in ind.items() if k not in ("ind",)}
     ck = (id(F), group, tuple(sorted((k, str(v)) for k, v in params.items())))
@@ -328,12 +354,29 @@ def sequence_setups(F: pd.DataFrame, kz: np.ndarray, entry: dict, target: dict, 
         hi, _ = liquidity_levels(mirror_frame(F), {"type": target.get("level", "prev_day"), "swing_n": n,
                                                    "session": target.get("session", "london")})
         tgt_level = -np.concatenate([hi[1:], [np.nan]])      # known at the close of bar t
+    from . import mtf
+    conf_tf = conf.get("tf") if conf["type"] == "mss" else None
+    htf_trig = None
+    if conf_tf:   # MSS judged against the swing highs of a higher timeframe
+        lv_h = mtf.swing_high_levels(F, conf_tf, n)
+        htf_trig = np.concatenate([[np.nan], lv_h[:-1]])   # known before bar t opens
+    zone_tf = zone.get("tf") if zone["type"] in ("fvg", "order_block") else None
+    zctx = None
+    if zone_tf:   # entry zone drawn on higher-timeframe candles that closed between the sweep and the MSS
+        h = I.htf_bars(F, zone_tf)
+        zctx = (tuple(h[k].to_numpy(float) for k in ("open", "high", "low", "close")), mtf.closed_htf_pos(F, h, zone_tf))
     use_kz = p.use_killzones
     setups, used = [], set()
     last_sh, pending = None, None
     for t in range(N):
         i = t - 1 - n
-        if i >= n and sh[i]:
+        if htf_trig is not None:
+            v = htf_trig[t]
+            if np.isfinite(v) and (last_sh is None or v != last_sh[1]):
+                last_sh = (t, v)
+                if pending is not None and v < pending["trigger"]:
+                    pending["trigger"] = v
+        elif i >= n and sh[i]:
             last_sh = (i, H[i])
             if pending is not None and conf["type"] == "mss" and H[i] < pending["trigger"] \
                     and i >= pending["sweep_idx"] - n:
@@ -347,7 +390,7 @@ def sequence_setups(F: pd.DataFrame, kz: np.ndarray, entry: dict, target: dict, 
                 ok = (C[t] > O[t]) and np.isfinite(atr[t]) and (C[t] - O[t]) >= conf.get("atr_mult", 1.5) * atr[t] \
                      and C[t] > H[pending["sweep_idx"]]
             if ok:
-                s = _order(O, H, L, C, pending, t, zone, buf, min_gap, target, tgt_level, p)
+                s = _order(O, H, L, C, pending, t, zone, buf, min_gap, target, tgt_level, p, zctx)
                 if s is not None:
                     s.update(direction=direction, killzone=kz[pending["sweep_idx"]], signal_idx=t, mss_idx=t)
                     setups.append(s)
@@ -372,11 +415,18 @@ def mirror_frame(F):
     return I.mirror(F)
 
 
-def _order(O, H, L, C, pending, u, zone, buf, min_gap, target, tgt_level, p):
+def _order(O, H, L, C, pending, u, zone, buf, min_gap, target, tgt_level, p, zctx=None):
     s0 = pending["sweep_idx"]
     ztype, mode = zone["type"], zone.get("entry", "ce")
     z = None
-    if ztype == "fvg":
+    if zctx is not None:
+        from . import mtf
+        arrays, hpos = zctx
+        # HTF candles that opened after the sweep's HTF candle and have closed by the confirmation
+        found = mtf.htf_entry_zone(arrays, hpos[max(s0 - 1, 0)] + 1, hpos[u], ztype, min_gap)
+        if found is not None:
+            z = (u, found[0], found[1])
+    elif ztype == "fvg":
         for k in range(u, s0, -1):
             if k >= 2 and L[k] - H[k - 2] >= min_gap:
                 z = (k, H[k - 2], L[k])

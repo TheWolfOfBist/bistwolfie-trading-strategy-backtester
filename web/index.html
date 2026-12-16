@@ -24,6 +24,10 @@
     <h1 class="title" aria-label="Trading Strategies Backtester">
       <span class="w">Trading</span> <span class="w">Strategies</span> <span class="w">Backtester</span>
     </h1>
+    <figure class="tape" hidden>
+      <canvas id="tape" role="img" aria-label="Animated replay of a real ICT setup: liquidity sweep, market structure shift, fair value gap entry and result"></canvas>
+      <figcaption id="tape-cap"></figcaption>
+    </figure>
     <div class="hero-row">
       <p class="lede">Describe your ICT, SMC or price-action setup in plain words, in Turkish or English. The AI turns it
         into exact rules, you confirm them, and the engine tests them on years of 1-minute EURUSD, gold or Nasdaq 100 data against
@@ -81,6 +85,7 @@
       used by Google to improve its products; don't enter personal information.</p>
   </div>
 </footer>
+<script src="hero.js" defer></script>
 <script src="app.js"></script>
 </body>
 </html>
