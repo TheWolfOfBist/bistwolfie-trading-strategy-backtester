@@ -125,6 +125,7 @@ function showProgress(text) {
 }
 
 const pct = (x) => (100 * x).toFixed(1) + "%";
+const ord = (n) => { const v = Math.round(n), t = v % 100; return v + ((t > 10 && t < 14) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[v % 10] || "th")); };
 const R = (x) => (x >= 0 ? "+" : "") + x.toFixed(3) + "R";
 
 async function runBacktest() {
@@ -146,7 +147,7 @@ async function runBacktest() {
         <div class="kpi"><div class="k">Win rate</div><div class="v">${pct(s.win_rate)}</div></div>
         <div class="kpi"><div class="k">Expectancy (after costs)</div><div class="v">${R(s.expectancy_r)}</div></div>
         <div class="kpi"><div class="k">95% confidence</div><div class="v">${R(b.ci_low)} … ${R(b.ci_high)}</div></div>
-        <div class="kpi"><div class="k">vs random entries</div><div class="v">${r.random_percentile.toFixed(0)}th pct</div></div>
+        <div class="kpi"><div class="k">vs random entries</div><div class="v">${ord(r.random_percentile)} pct</div></div>
         <div class="kpi"><div class="k">Out-of-sample 2021+</div><div class="v">${oos.trades ? R(oos.expectancy_r) : "–"}</div></div>
         <div class="kpi"><div class="k">Profit factor</div><div class="v">${s.profit_factor === null ? "∞" : s.profit_factor.toFixed(2)}</div></div>
         <div class="kpi"><div class="k">Prop pass (1% risk)</div><div class="v">${pct(r.prop_pass)}</div></div>
