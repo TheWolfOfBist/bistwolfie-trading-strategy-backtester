@@ -1,0 +1,52 @@
+[
+ {
+  "name": "D2a long USD 02:00-08:15 (to ECB fix)",
+  "market": "USDJPY",
+  "days": 3022,
+  "trades": 3022,
+  "gross_bp_per_day": 0.91,
+  "net_bp_per_day": 0.1,
+  "ci95_bp": [
+   -0.85,
+   1.08
+  ],
+  "p": 0.4116,
+  "annual_net_pct": 0.24,
+  "sharpe": 0.06,
+  "max_dd_pct": -13.7,
+  "random_mean_bp": -0.85,
+  "random_p95_bp": -0.04,
+  "percentile_vs_random": 97.5,
+  "is_bp": 0.34,
+  "oos_bp": -0.16,
+  "post_publication_bp": -0.19,
+  "post_publication_days": 1728,
+  "profitable_years": "4/12",
+  "verdict": "fail"
+ },
+ {
+  "name": "D2b short USD 11:00-17:00 (after London fix)",
+  "market": "USDJPY",
+  "days": 2999,
+  "trades": 2999,
+  "gross_bp_per_day": -1.16,
+  "net_bp_per_day": -1.97,
+  "ci95_bp": [
+   -2.97,
+   -1.05
+  ],
+  "p": 1.0,
+  "annual_net_pct": -4.97,
+  "sharpe": -1.21,
+  "max_dd_pct": -60.8,
+  "random_mean_bp": -0.8,
+  "random_p95_bp": 0.16,
+  "percentile_vs_random": 1.5,
+  "is_bp": -1.11,
+  "oos_bp": -2.9,
+  "post_publication_bp": -2.74,
+  "post_publication_days": 1706,
+  "profitable_years": "1/12",
+  "verdict": "fail"
+ }
+]

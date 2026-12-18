@@ -50,3 +50,19 @@ Neither strategy is confirmed (the bar was a pass on two of three pairs).
 
 Reproduce: `python research/scalp/research.py EURUSD` (needs `data/eurusd_1m.parquet`, see `run.py download`), or
 run the "scalp research (round 2)" workflow for other pairs. Not investment advice.
+
+## Day-trading follow-up (pre-registered in [`PREREGISTRATION_DAY.md`](PREREGISTRATION_DAY.md))
+
+Two published strategies, tested with the same rules after costs. Net return per day in basis points.
+
+| Strategy | Market | Net bp/day (95% CI) | vs random direction | 2021+ | After publication | Sharpe |
+|---|---|---|---|---|---|---|
+| D1 noise-area momentum (Zarattini et al. 2024) | NAS100 | +1.33 (−1.19 to +3.86) | 97.5th | +3.55 | +1.68 | 0.30 |
+| D1, replication on the paper's own market | S&P 500 | −0.13 (−2.48 to +2.22) | 73rd | +0.42 | −0.22 | −0.03 |
+| D2a long USD into the ECB fix (Krohn et al. 2024) | EURUSD / GBPUSD / USDJPY / AUDUSD | +0.10 / −0.17 / +0.10 / −0.92 | 98.5 / 93.5 / 97.5 / 79th | all negative | all negative | ≤ 0.06 |
+| D2b short USD after the London fix | same four pairs | −0.40 / −0.50 / −1.97 / −1.64 | 81 / 86 / 1.5 / 36th | all negative | all negative | < 0 |
+
+Nothing passed. The fixing reversal has disappeared since the paper's 1999–2019 sample: every pair is negative after
+2020. The intraday-momentum rule came closest on the Nasdaq (positive after 2021 and after publication, beating
+97.5% of random-direction runs) but its confidence interval includes zero and it did not replicate on the S&P 500,
+the market the paper used. Its base version (no VWAP stop, no volatility sizing) is the only one our data allows.
