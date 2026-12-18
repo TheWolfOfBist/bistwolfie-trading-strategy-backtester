@@ -1,0 +1,27 @@
+[
+ {
+  "name": "D1 noise-area momentum",
+  "market": "NAS100",
+  "days": 2806,
+  "trades": 1852,
+  "gross_bp_per_day": 2.46,
+  "net_bp_per_day": 1.33,
+  "ci95_bp": [
+   -1.19,
+   3.86
+  ],
+  "p": 0.1504,
+  "annual_net_pct": 3.34,
+  "sharpe": 0.3,
+  "max_dd_pct": -23.5,
+  "random_mean_bp": -1.24,
+  "random_p95_bp": 0.92,
+  "percentile_vs_random": 97.5,
+  "is_bp": -0.69,
+  "oos_bp": 3.55,
+  "post_publication_bp": 1.68,
+  "post_publication_days": 601,
+  "profitable_years": "5/12",
+  "verdict": "fail"
+ }
+]

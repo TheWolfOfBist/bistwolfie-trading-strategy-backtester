@@ -7,6 +7,9 @@ on:
       pairs:
         description: "space-separated HistData pair codes"
         default: "gbpusd usdjpy audusd"
+      mode:
+        description: "scalp (research.py) or day (day_research.py)"
+        default: "scalp"
 jobs:
   fetch:
     runs-on: ubuntu-latest
@@ -33,5 +36,11 @@ jobs:
       - name: run pre-registered round 2
         env: { DATA_DIR: out, OUT_DIR: out, PAIRS: "${{ github.event.inputs.pairs }}" }
         run: |
-          for p in $PAIRS; do python research/scalp/research.py "${p^^}"; done
-          echo "=== RESULTS ==="; cat out/results_*.json
+          if [ "${{ github.event.inputs.mode }}" = "day" ]; then
+            for p in $PAIRS; do
+              P="${p^^}"
+              if [[ "$P" == SPXUSD || "$P" == NSXUSD ]]; then python research/scalp/day_research.py D1 "$P"; else python research/scalp/day_research.py D2 "$P"; fi
+            done
+          else
+            for p in $PAIRS; do python research/scalp/research.py "${p^^}"; done
+          fi

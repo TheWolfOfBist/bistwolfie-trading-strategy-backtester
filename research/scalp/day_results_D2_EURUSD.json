@@ -1,0 +1,52 @@
+[
+ {
+  "name": "D2a long USD 02:00-08:15 (to ECB fix)",
+  "market": "EURUSD",
+  "days": 3017,
+  "trades": 3017,
+  "gross_bp_per_day": 1.0,
+  "net_bp_per_day": 0.1,
+  "ci95_bp": [
+   -0.83,
+   1.05
+  ],
+  "p": 0.4032,
+  "annual_net_pct": 0.26,
+  "sharpe": 0.06,
+  "max_dd_pct": -21.3,
+  "random_mean_bp": -0.88,
+  "random_p95_bp": -0.04,
+  "percentile_vs_random": 98.5,
+  "is_bp": 1.09,
+  "oos_bp": -0.94,
+  "post_publication_bp": -0.84,
+  "post_publication_days": 1724,
+  "profitable_years": "5/12",
+  "verdict": "fail"
+ },
+ {
+  "name": "D2b short USD 11:00-17:00 (after London fix)",
+  "market": "EURUSD",
+  "days": 2997,
+  "trades": 2997,
+  "gross_bp_per_day": 0.5,
+  "net_bp_per_day": -0.4,
+  "ci95_bp": [
+   -1.38,
+   0.56
+  ],
+  "p": 0.8036,
+  "annual_net_pct": -1.0,
+  "sharpe": -0.25,
+  "max_dd_pct": -24.9,
+  "random_mean_bp": -0.83,
+  "random_p95_bp": 0.04,
+  "percentile_vs_random": 81.0,
+  "is_bp": 0.17,
+  "oos_bp": -1.0,
+  "post_publication_bp": -0.89,
+  "post_publication_days": 1703,
+  "profitable_years": "4/12",
+  "verdict": "fail"
+ }
+]
