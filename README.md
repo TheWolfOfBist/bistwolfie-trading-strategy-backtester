@@ -121,6 +121,13 @@ positive out-of-sample on either new market (gold −0.108R, Nasdaq −0.023R).
 These results apply to these formalisations. They do not show that discretionary ICT trading cannot work;
 they show that these mechanical versions do not beat chance on EURUSD, gold or the Nasdaq 100.
 
+### 4. Side study: popular forex scalp strategies
+
+Five pre-registered scalp/intraday strategies (London breakout, false-breakout fade, Asian mean reversion,
+intraday momentum) on 12 years of 1-minute data across five markets: none survives retail costs, although
+Asian-session mean reversion shows a small real edge before costs on every currency pair tested.
+Details: [`research/scalp`](research/scalp/README.md).
+
 ## Why the results can be trusted
 
 - **No look-ahead.** Swing points are used only after their confirming candles close; higher-timeframe values come

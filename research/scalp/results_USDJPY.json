@@ -1,0 +1,56 @@
+[
+ {
+  "name": "S1a momentum London->NY",
+  "trades": 3069,
+  "win_rate": 0.494,
+  "gross_pips": 1.71,
+  "net_pips": 0.71,
+  "ci95": [
+   -0.583,
+   1.987
+  ],
+  "p": 0.1396,
+  "avg_R": null,
+  "random_mean": -0.969,
+  "random_p95": 0.081,
+  "percentile_vs_random": 99.5,
+  "in_sample_net": 0.225,
+  "out_of_sample_net": 1.204,
+  "oos_trades": 1519,
+  "profitable_years": "6/12",
+  "exits": {
+   "time": 3069
+  },
+  "breakeven_cost": 1.71,
+  "verdict": "fail",
+  "market": "USDJPY"
+ },
+ {
+  "name": "S4 Asian mean reversion",
+  "trades": 3668,
+  "win_rate": 0.513,
+  "gross_pips": 0.347,
+  "net_pips": -0.653,
+  "ci95": [
+   -1.148,
+   -0.153
+  ],
+  "p": 0.994,
+  "avg_R": -0.05,
+  "random_mean": -1.052,
+  "random_p95": -0.81,
+  "percentile_vs_random": 100.0,
+  "in_sample_net": -1.116,
+  "out_of_sample_net": -0.211,
+  "oos_trades": 1875,
+  "profitable_years": "1/12",
+  "exits": {
+   "time": 2357,
+   "target": 866,
+   "stop": 445
+  },
+  "breakeven_cost": 0.347,
+  "verdict": "fail",
+  "market": "USDJPY"
+ }
+]

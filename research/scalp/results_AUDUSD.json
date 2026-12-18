@@ -1,0 +1,56 @@
+[
+ {
+  "name": "S1a momentum London->NY",
+  "trades": 3063,
+  "win_rate": 0.488,
+  "gross_pips": 0.239,
+  "net_pips": -0.761,
+  "ci95": [
+   -1.526,
+   0.017
+  ],
+  "p": 0.9727,
+  "avg_R": null,
+  "random_mean": -0.996,
+  "random_p95": -0.3,
+  "percentile_vs_random": 70.0,
+  "in_sample_net": -0.943,
+  "out_of_sample_net": -0.577,
+  "oos_trades": 1517,
+  "profitable_years": "3/12",
+  "exits": {
+   "time": 3063
+  },
+  "breakeven_cost": 0.239,
+  "verdict": "fail",
+  "market": "AUDUSD"
+ },
+ {
+  "name": "S4 Asian mean reversion",
+  "trades": 3550,
+  "win_rate": 0.521,
+  "gross_pips": 0.635,
+  "net_pips": -0.365,
+  "ci95": [
+   -0.681,
+   -0.049
+  ],
+  "p": 0.9896,
+  "avg_R": -0.035,
+  "random_mean": -1.031,
+  "random_p95": -0.838,
+  "percentile_vs_random": 100.0,
+  "in_sample_net": -0.378,
+  "out_of_sample_net": -0.352,
+  "oos_trades": 1739,
+  "profitable_years": "4/12",
+  "exits": {
+   "time": 2284,
+   "target": 880,
+   "stop": 386
+  },
+  "breakeven_cost": 0.635,
+  "verdict": "fail",
+  "market": "AUDUSD"
+ }
+]
