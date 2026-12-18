@@ -1,0 +1,37 @@
+# Manually triggered: downloads extra FX pairs (1-minute, HistData.com) for offline research and
+# keeps them as a short-lived workflow artifact. Not part of the site build.
+name: fetch research data
+on:
+  workflow_dispatch:
+    inputs:
+      pairs:
+        description: "space-separated HistData pair codes"
+        default: "gbpusd usdjpy audusd"
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q -r requirements.txt
+      - name: download and convert
+        env: { PAIRS: "${{ github.event.inputs.pairs }}" }
+        run: |
+          python - <<'PY'
+          import os, datetime
+          from smc_lab.data import download_histdata, load_raw_m1, clean
+          os.makedirs("out", exist_ok=True)
+          end = datetime.date.today().year
+          for pair in os.environ["PAIRS"].split():
+              download_histdata(range(2015, end + 1), pair=pair)
+              m1 = clean(load_raw_m1(pair=pair))
+              m1.to_parquet(f"out/{pair}_1m.parquet")
+              print(pair, len(m1), m1.index[0], m1.index[-1])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-data
+          path: out/*.parquet
+          retention-days: 3
