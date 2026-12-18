@@ -1,0 +1,54 @@
+[
+ {
+  "market": "EURUSD",
+  "trades": 827,
+  "win_rate": 0.207,
+  "avg_R": -0.03,
+  "ci95_R": [
+   -0.108,
+   0.051
+  ],
+  "total_R": -24.4,
+  "median_risk_pips": 18.2,
+  "is_R": -0.017,
+  "oos_R": -0.042,
+  "oos_trades": 410,
+  "profitable_years": "4/12",
+  "exits": {
+   "stop": 351,
+   "target": 171,
+   "breakeven": 158,
+   "time": 147
+  },
+  "short_share": 0.5,
+  "random_mean_R": -0.06,
+  "random_p95_R": 0.001,
+  "percentile_vs_random": 77.5,
+  "verdict": "fail",
+  "version": "2026: second IFVG + EMA50"
+ },
+ {
+  "market": "EURUSD",
+  "trades": 2192,
+  "win_rate": 0.24,
+  "avg_R": -0.085,
+  "ci95_R": [
+   -0.135,
+   -0.033
+  ],
+  "total_R": -185.7,
+  "median_risk_pips": 10.7,
+  "is_R": -0.117,
+  "oos_R": -0.052,
+  "oos_trades": 1077,
+  "profitable_years": "2/12",
+  "exits": {
+   "stop": 1033,
+   "target": 525,
+   "breakeven": 505,
+   "time": 129
+  },
+  "short_share": 0.5,
+  "version": "old: first IFVG, no EMA"
+ }
+]

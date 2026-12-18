@@ -8,7 +8,7 @@ on:
         description: "space-separated HistData pair codes"
         default: "gbpusd usdjpy audusd"
       mode:
-        description: "scalp (research.py) or day (day_research.py)"
+        description: "scalp (research.py), day (day_research.py) or ifvg (ifvg_research.py)"
         default: "scalp"
 jobs:
   fetch:
@@ -36,7 +36,9 @@ jobs:
       - name: run pre-registered round 2
         env: { DATA_DIR: out, OUT_DIR: out, PAIRS: "${{ github.event.inputs.pairs }}" }
         run: |
-          if [ "${{ github.event.inputs.mode }}" = "day" ]; then
+          if [ "${{ github.event.inputs.mode }}" = "ifvg" ]; then
+            for p in $PAIRS; do python research/scalp/ifvg_research.py "${p^^}"; done
+          elif [ "${{ github.event.inputs.mode }}" = "day" ]; then
             for p in $PAIRS; do
               P="${p^^}"
               if [[ "$P" == SPXUSD || "$P" == NSXUSD ]]; then python research/scalp/day_research.py D1 "$P"; else python research/scalp/day_research.py D2 "$P"; fi

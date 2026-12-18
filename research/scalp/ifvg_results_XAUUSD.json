@@ -1,0 +1,54 @@
+[
+ {
+  "market": "XAUUSD",
+  "trades": 602,
+  "win_rate": 0.158,
+  "avg_R": -0.081,
+  "ci95_R": [
+   -0.164,
+   0.003
+  ],
+  "total_R": -48.5,
+  "median_risk_pips": 51.5,
+  "is_R": -0.104,
+  "oos_R": -0.059,
+  "oos_trades": 315,
+  "profitable_years": "3/12",
+  "exits": {
+   "stop": 229,
+   "time": 139,
+   "breakeven": 139,
+   "target": 95
+  },
+  "short_share": 0.53,
+  "random_mean_R": -0.069,
+  "random_p95_R": 0.003,
+  "percentile_vs_random": 40.5,
+  "verdict": "fail",
+  "version": "2026: second IFVG + EMA50"
+ },
+ {
+  "market": "XAUUSD",
+  "trades": 1921,
+  "win_rate": 0.227,
+  "avg_R": -0.119,
+  "ci95_R": [
+   -0.172,
+   -0.065
+  ],
+  "total_R": -228.9,
+  "median_risk_pips": 30.1,
+  "is_R": -0.153,
+  "oos_R": -0.088,
+  "oos_trades": 998,
+  "profitable_years": "1/12",
+  "exits": {
+   "stop": 890,
+   "breakeven": 463,
+   "target": 437,
+   "time": 131
+  },
+  "short_share": 0.55,
+  "version": "old: first IFVG, no EMA"
+ }
+]
