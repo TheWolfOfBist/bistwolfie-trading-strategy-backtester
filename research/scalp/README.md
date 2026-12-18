@@ -66,3 +66,20 @@ Nothing passed. The fixing reversal has disappeared since the paper's 1999–201
 2020. The intraday-momentum rule came closest on the Nasdaq (positive after 2021 and after publication, beating
 97.5% of random-direction runs) but its confidence interval includes zero and it did not replicate on the S&P 500,
 the market the paper used. Its base version (no VWAP stop, no volatility sizing) is the only one our data allows.
+
+## A YouTube strategy: "IFVG Stratejisi ama 2026 sürüm" (pre-registered in [`PREREGISTRATION_IFVG.md`](PREREGISTRATION_IFVG.md))
+
+Key-level sweep (previous day / week high-low) in the London or NY AM killzone, then on 15m an entry from the
+**second** inverted FVG with an EMA50 confirmation, stop at the candle body, 2R target, breakeven at +1R. The
+author's older version (first IFVG, no EMA) is shown for comparison. Average R per trade after costs.
+
+| Market | Trades | Avg R (95% CI) | vs random | 2021+ | Old version avg R |
+|---|---|---|---|---|---|
+| EURUSD | 827 | −0.030 (−0.108 to +0.051) | 77.5th | −0.042 | −0.085 |
+| GBPUSD | 818 | +0.019 (−0.059 to +0.101) | 97.5th | −0.040 | −0.136 |
+| XAUUSD | 602 | −0.081 (−0.164 to +0.003) | 40.5th | −0.059 | −0.119 |
+| NAS100 | 559 | −0.052 (−0.151 to +0.047) | 66.5th | −0.003 | −0.078 |
+
+Not confirmed on any market. The author's 2026 changes do help: on every market the second-IFVG + EMA50 version
+loses less than the old one (which he says "no longer works", and our data agrees). But after costs it is about
+break-even at best; GBPUSD was positive before 2021 and negative after.

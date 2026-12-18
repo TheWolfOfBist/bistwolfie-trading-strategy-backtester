@@ -1,0 +1,54 @@
+[
+ {
+  "market": "GBPUSD",
+  "trades": 818,
+  "win_rate": 0.213,
+  "avg_R": 0.019,
+  "ci95_R": [
+   -0.059,
+   0.101
+  ],
+  "total_R": 15.9,
+  "median_risk_pips": 24.7,
+  "is_R": 0.074,
+  "oos_R": -0.04,
+  "oos_trades": 392,
+  "profitable_years": "6/12",
+  "exits": {
+   "stop": 336,
+   "target": 174,
+   "breakeven": 155,
+   "time": 153
+  },
+  "short_share": 0.53,
+  "random_mean_R": -0.056,
+  "random_p95_R": 0.001,
+  "percentile_vs_random": 97.5,
+  "verdict": "fail",
+  "version": "2026: second IFVG + EMA50"
+ },
+ {
+  "market": "GBPUSD",
+  "trades": 2141,
+  "win_rate": 0.213,
+  "avg_R": -0.136,
+  "ci95_R": [
+   -0.187,
+   -0.086
+  ],
+  "total_R": -291.3,
+  "median_risk_pips": 14.9,
+  "is_R": -0.167,
+  "oos_R": -0.105,
+  "oos_trades": 1072,
+  "profitable_years": "0/12",
+  "exits": {
+   "stop": 1022,
+   "breakeven": 521,
+   "target": 457,
+   "time": 141
+  },
+  "short_share": 0.5,
+  "version": "old: first IFVG, no EMA"
+ }
+]

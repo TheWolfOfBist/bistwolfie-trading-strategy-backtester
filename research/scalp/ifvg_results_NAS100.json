@@ -1,0 +1,54 @@
+[
+ {
+  "market": "NAS100",
+  "trades": 559,
+  "win_rate": 0.22,
+  "avg_R": -0.052,
+  "ci95_R": [
+   -0.151,
+   0.047
+  ],
+  "total_R": -29.1,
+  "median_risk_pips": 32.4,
+  "is_R": -0.102,
+  "oos_R": -0.003,
+  "oos_trades": 282,
+  "profitable_years": "4/12",
+  "exits": {
+   "stop": 256,
+   "target": 123,
+   "breakeven": 110,
+   "time": 70
+  },
+  "short_share": 0.57,
+  "random_mean_R": -0.068,
+  "random_p95_R": 0.007,
+  "percentile_vs_random": 66.5,
+  "verdict": "fail",
+  "version": "2026: second IFVG + EMA50"
+ },
+ {
+  "market": "NAS100",
+  "trades": 1893,
+  "win_rate": 0.248,
+  "avg_R": -0.078,
+  "ci95_R": [
+   -0.135,
+   -0.022
+  ],
+  "total_R": -146.8,
+  "median_risk_pips": 18.8,
+  "is_R": -0.123,
+  "oos_R": -0.04,
+  "oos_trades": 1033,
+  "profitable_years": "4/12",
+  "exits": {
+   "stop": 882,
+   "target": 470,
+   "breakeven": 468,
+   "time": 73
+  },
+  "short_share": 0.6,
+  "version": "old: first IFVG, no EMA"
+ }
+]
