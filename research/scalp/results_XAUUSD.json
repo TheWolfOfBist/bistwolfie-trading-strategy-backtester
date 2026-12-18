@@ -1,0 +1,138 @@
+[
+ {
+  "name": "S1a momentum London->NY",
+  "trades": 3060,
+  "win_rate": 0.484,
+  "gross_pips": 3.634,
+  "net_pips": 0.634,
+  "ci95": [
+   -4.677,
+   6.145
+  ],
+  "p": 0.4191,
+  "avg_R": null,
+  "random_mean": -3.033,
+  "random_p95": 2.112,
+  "percentile_vs_random": 87.0,
+  "in_sample_net": 0.917,
+  "out_of_sample_net": 0.345,
+  "oos_trades": 1513,
+  "profitable_years": "8/12",
+  "exits": {
+   "time": 3060
+  },
+  "breakeven_cost": 3.634,
+  "verdict": "fail",
+  "market": "XAUUSD"
+ },
+ {
+  "name": "S1b momentum day->pre-fix",
+  "trades": 2996,
+  "win_rate": 0.436,
+  "gross_pips": -1.053,
+  "net_pips": -4.053,
+  "ci95": [
+   -6.308,
+   -1.827
+  ],
+  "p": 0.9998,
+  "avg_R": null,
+  "random_mean": -2.823,
+  "random_p95": -0.897,
+  "percentile_vs_random": 14.0,
+  "in_sample_net": -4.126,
+  "out_of_sample_net": -3.976,
+  "oos_trades": 1449,
+  "profitable_years": "1/12",
+  "exits": {
+   "time": 2996
+  },
+  "breakeven_cost": -1.053,
+  "verdict": "fail",
+  "market": "XAUUSD"
+ },
+ {
+  "name": "S2 London breakout",
+  "trades": 2022,
+  "win_rate": 0.492,
+  "gross_pips": 1.492,
+  "net_pips": -1.508,
+  "ci95": [
+   -4.899,
+   1.737
+  ],
+  "p": 0.8143,
+  "avg_R": -0.023,
+  "random_mean": -3.114,
+  "random_p95": -0.569,
+  "percentile_vs_random": 83.0,
+  "in_sample_net": -0.598,
+  "out_of_sample_net": -2.524,
+  "oos_trades": 955,
+  "profitable_years": "5/12",
+  "exits": {
+   "target": 735,
+   "stop": 654,
+   "time": 633
+  },
+  "breakeven_cost": 1.492,
+  "verdict": "fail",
+  "market": "XAUUSD"
+ },
+ {
+  "name": "S3 London false-break fade",
+  "trades": 1854,
+  "win_rate": 0.201,
+  "gross_pips": -0.018,
+  "net_pips": -3.018,
+  "ci95": [
+   -4.039,
+   -1.952
+  ],
+  "p": 1.0,
+  "avg_R": -711658012.041,
+  "random_mean": -2.692,
+  "random_p95": -1.791,
+  "percentile_vs_random": 26.5,
+  "in_sample_net": -2.362,
+  "out_of_sample_net": -3.724,
+  "oos_trades": 893,
+  "profitable_years": "0/12",
+  "exits": {
+   "stop": 1481,
+   "target": 371,
+   "time": 2
+  },
+  "breakeven_cost": -0.018,
+  "verdict": "fail",
+  "market": "XAUUSD"
+ },
+ {
+  "name": "S4 Asian mean reversion",
+  "trades": 3236,
+  "win_rate": 0.508,
+  "gross_pips": 0.53,
+  "net_pips": -2.47,
+  "ci95": [
+   -4.656,
+   -0.365
+  ],
+  "p": 0.989,
+  "avg_R": -0.05,
+  "random_mean": -3.161,
+  "random_p95": -2.462,
+  "percentile_vs_random": 94.0,
+  "in_sample_net": -1.628,
+  "out_of_sample_net": -3.223,
+  "oos_trades": 1709,
+  "profitable_years": "1/12",
+  "exits": {
+   "time": 2141,
+   "target": 740,
+   "stop": 355
+  },
+  "breakeven_cost": 0.53,
+  "verdict": "fail",
+  "market": "XAUUSD"
+ }
+]

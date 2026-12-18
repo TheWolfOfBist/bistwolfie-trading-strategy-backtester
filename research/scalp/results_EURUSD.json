@@ -1,0 +1,138 @@
+[
+ {
+  "name": "S1a momentum London->NY",
+  "trades": 3071,
+  "win_rate": 0.492,
+  "gross_pips": 0.491,
+  "net_pips": -0.509,
+  "ci95": [
+   -1.58,
+   0.534
+  ],
+  "p": 0.8305,
+  "avg_R": null,
+  "random_mean": -0.939,
+  "random_p95": -0.055,
+  "percentile_vs_random": 78.5,
+  "in_sample_net": -0.089,
+  "out_of_sample_net": -0.939,
+  "oos_trades": 1519,
+  "profitable_years": "3/12",
+  "exits": {
+   "time": 3071
+  },
+  "breakeven_cost": 0.491,
+  "verdict": "fail",
+  "market": "EURUSD"
+ },
+ {
+  "name": "S1b momentum day->pre-fix",
+  "trades": 3010,
+  "win_rate": 0.451,
+  "gross_pips": 0.003,
+  "net_pips": -0.997,
+  "ci95": [
+   -1.415,
+   -0.594
+  ],
+  "p": 1.0,
+  "avg_R": null,
+  "random_mean": -0.993,
+  "random_p95": -0.667,
+  "percentile_vs_random": 50.5,
+  "in_sample_net": -0.856,
+  "out_of_sample_net": -1.147,
+  "oos_trades": 1459,
+  "profitable_years": "1/12",
+  "exits": {
+   "time": 3010
+  },
+  "breakeven_cost": 0.003,
+  "verdict": "fail",
+  "market": "EURUSD"
+ },
+ {
+  "name": "S2 London breakout",
+  "trades": 2609,
+  "win_rate": 0.499,
+  "gross_pips": 0.127,
+  "net_pips": -0.873,
+  "ci95": [
+   -1.816,
+   0.059
+  ],
+  "p": 0.9687,
+  "avg_R": -0.043,
+  "random_mean": -1.008,
+  "random_p95": -0.208,
+  "percentile_vs_random": 65.0,
+  "in_sample_net": -0.41,
+  "out_of_sample_net": -1.335,
+  "oos_trades": 1305,
+  "profitable_years": "3/12",
+  "exits": {
+   "stop": 1090,
+   "target": 1081,
+   "time": 438
+  },
+  "breakeven_cost": 0.127,
+  "verdict": "fail",
+  "market": "EURUSD"
+ },
+ {
+  "name": "S3 London false-break fade",
+  "trades": 2430,
+  "win_rate": 0.274,
+  "gross_pips": 0.085,
+  "net_pips": -0.915,
+  "ci95": [
+   -1.22,
+   -0.611
+  ],
+  "p": 1.0,
+  "avg_R": -0.323,
+  "random_mean": -0.975,
+  "random_p95": -0.736,
+  "percentile_vs_random": 64.5,
+  "in_sample_net": -0.973,
+  "out_of_sample_net": -0.858,
+  "oos_trades": 1221,
+  "profitable_years": "0/12",
+  "exits": {
+   "stop": 1761,
+   "target": 667,
+   "time": 2
+  },
+  "breakeven_cost": 0.085,
+  "verdict": "fail",
+  "market": "EURUSD"
+ },
+ {
+  "name": "S4 Asian mean reversion",
+  "trades": 3025,
+  "win_rate": 0.498,
+  "gross_pips": 0.355,
+  "net_pips": -0.645,
+  "ci95": [
+   -0.948,
+   -0.354
+  ],
+  "p": 0.9999,
+  "avg_R": -0.065,
+  "random_mean": -0.991,
+  "random_p95": -0.817,
+  "percentile_vs_random": 100.0,
+  "in_sample_net": -0.53,
+  "out_of_sample_net": -0.75,
+  "oos_trades": 1586,
+  "profitable_years": "1/12",
+  "exits": {
+   "time": 2027,
+   "target": 684,
+   "stop": 314
+  },
+  "breakeven_cost": 0.355,
+  "verdict": "fail",
+  "market": "EURUSD"
+ }
+]

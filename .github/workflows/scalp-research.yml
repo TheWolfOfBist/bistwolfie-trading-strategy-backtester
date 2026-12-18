@@ -1,6 +1,6 @@
-# Manually triggered: downloads extra FX pairs (1-minute, HistData.com) for offline research and
-# keeps them as a short-lived workflow artifact. Not part of the site build.
-name: fetch research data
+# Manually triggered: downloads extra FX pairs (1-minute, HistData.com) and runs the pre-registered scalp
+# research (research/scalp) on them. Results are printed to the log. Not part of the site build.
+name: scalp research (round 2)
 on:
   workflow_dispatch:
     inputs:
@@ -10,7 +10,7 @@ on:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,8 +30,8 @@ jobs:
               m1.to_parquet(f"out/{pair}_1m.parquet")
               print(pair, len(m1), m1.index[0], m1.index[-1])
           PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: research-data
-          path: out/*.parquet
-          retention-days: 3
+      - name: run pre-registered round 2
+        env: { DATA_DIR: out, OUT_DIR: out, PAIRS: "${{ github.event.inputs.pairs }}" }
+        run: |
+          for p in $PAIRS; do python research/scalp/research.py "${p^^}"; done
+          echo "=== RESULTS ==="; cat out/results_*.json
