@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading Strategies Backtester by Mert Altunbay</title>
+<meta name="description" content="Describe an ICT, SMC or price-action strategy in plain words. AI turns it into exact rules and an in-browser engine tests them on years of 1-minute EURUSD, gold and Nasdaq 100 data against random entries.">
+<meta name="theme-color" content="#9FE870">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="bar">
+  <div class="wrap bar-in">
+    <a class="me" href="https://github.com/TheWolfOfBist" target="_blank" rel="noopener">Mert Altunbay</a>
+    <a class="pill-link" href="https://github.com/TheWolfOfBist/bistwolfie-trading-strategy-backtester" target="_blank" rel="noopener">Source code and method</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <h1 class="title" aria-label="Trading Strategies Backtester">
+      <span class="w">Trading</span> <span class="w">Strategies</span> <span class="w">Backtester</span>
+    </h1>
+    <figure class="tape" hidden>
+      <canvas id="tape" role="img" aria-label="Animated replay of a real ICT setup: liquidity sweep, market structure shift, fair value gap entry and result"></canvas>
+      <figcaption id="tape-cap"></figcaption>
+    </figure>
+    <div class="hero-row">
+      <p class="lede">Describe your ICT, SMC or price-action setup in plain words, in Turkish or English. The AI turns it
+        into exact rules, you confirm them, and the engine tests them on years of 1-minute EURUSD, gold or Nasdaq 100 data against
+        random entries with the same risk. It all runs in your browser.</p>
+      <div class="status" aria-live="polite">
+        <span class="chip" id="st-engine"><i></i><span>Loading Python engine…</span></span>
+        <span class="chip" id="st-data"><i></i><span>Market data: waiting</span></span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap work">
+  <section class="pane chat" aria-label="Strategy assistant">
+    <h2 class="pane-h">Describe your strategy</h2>
+    <div class="msgs" id="msgs">
+      <div class="msg bot">Hi! Tell me which liquidity gets taken, what confirms the move, where you enter, where the stop and target go, and which session you trade. I'll turn it into rules you can check before testing.
+<span class="muted">Merhaba! Stratejini Türkçe de anlatabilirsin.</span></div>
+    </div>
+    <div class="examples" id="examples" aria-label="Example descriptions"></div>
+    <form class="composer" id="composer">
+      <label class="sr" for="input">Your strategy</label>
+      <textarea id="input" rows="2" placeholder="London killzone, PDL sweep, MSS, enter at the FVG midpoint, 2R target" required></textarea>
+      <button type="submit" id="send" class="btn">Send</button>
+    </form>
+    <div class="presets">
+      <p>Or test a ready-made setup</p>
+      <div id="presets"></div>
+    </div>
+  </section>
+
+  <aside class="pane side" aria-label="Rules and results">
+    <h2 class="pane-h">Market</h2>
+    <div id="markets" class="markets" role="radiogroup" aria-label="Market to test on"></div>
+    <h2 class="pane-h">Rules to be tested</h2>
+    <div id="rules" class="rules empty">Your strategy shows up here once it's clear.</div>
+    <details id="json-box" hidden><summary>Exact specification (JSON)</summary><pre id="json"></pre></details>
+    <button id="run" class="btn btn-go" disabled>Describe a strategy first</button>
+    <div id="progress" class="progress" hidden></div>
+    <div id="result"></div>
+  </aside>
+</main>
+
+<section class="wrap report" id="report-wrap" hidden>
+  <div class="report-bar"><h2>Full report</h2><a id="download" class="pill-link dark" download>Download HTML</a></div>
+  <iframe id="report" title="Backtest report" sandbox="allow-scripts allow-downloads"></iframe>
+</section>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p class="foot-name">Mert Altunbay</p>
+    <p>Research tool, not investment advice. Data from HistData.com (1-minute bid quotes for EURUSD, XAUUSD and the
+      Nasdaq 100 CFD). Every trade pays a spread-and-commission cost for its market, and when a stop and a target fall in
+      the same minute the stop counts. The AI assistant runs on Google's free Gemini tier, so what you type to it may be
+      used by Google to improve its products; don't enter personal information.</p>
+  </div>
+</footer>
+<script src="hero.js" defer></script>
+<script src="app.js"></script>
+</body>
+</html>
